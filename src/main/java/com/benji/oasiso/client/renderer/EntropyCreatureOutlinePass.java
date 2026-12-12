@@ -17,19 +17,23 @@ final class EntropyCreatureOutlinePass {
     }
 
     static void draw(List<float[]> vertices, int texture, float minX, float minY, float maxX, float maxY, boolean crossesCamera, float time, float alpha) {
+        draw(vertices, texture, minX, minY, maxX, maxY, crossesCamera, time, alpha, 0);
+    }
+
+    static void draw(List<float[]> vertices, int texture, float minX, float minY, float maxX, float maxY,
+                     boolean crossesCamera, float time, float alpha, int duelColor) {
         Matrix4f modelView = new Matrix4f(RenderSystem.getModelViewMatrix());
         Matrix4f projection = new Matrix4f(RenderSystem.getProjectionMatrix());
         if (LateOutlineQueue.isCollecting()) {
-            // Renderers reuse their lists: keep this frame's vertices, including each array.
             List<float[]> snapshot = new java.util.ArrayList<>(vertices.size());
             for (float[] vertex : vertices) snapshot.add(vertex.clone());
-            LateOutlineQueue.submit(() -> drawNow(snapshot, texture, minX, minY, maxX, maxY, crossesCamera, time, alpha, modelView, projection));
+            LateOutlineQueue.submit(() -> drawNow(snapshot, texture, minX, minY, maxX, maxY, crossesCamera, time, alpha, duelColor, modelView, projection));
         } else {
-            drawNow(vertices, texture, minX, minY, maxX, maxY, crossesCamera, time, alpha, modelView, projection);
+            drawNow(vertices, texture, minX, minY, maxX, maxY, crossesCamera, time, alpha, duelColor, modelView, projection);
         }
     }
 
-    private static void drawNow(List<float[]> vertices, int texture, float minX, float minY, float maxX, float maxY, boolean crossesCamera, float time, float alpha, Matrix4f modelView, Matrix4f projection) {
+    private static void drawNow(List<float[]> vertices, int texture, float minX, float minY, float maxX, float maxY, boolean crossesCamera, float time, float alpha, int duelColor, Matrix4f modelView, Matrix4f projection) {
         State old = new State();
         try (MemoryStack memory = MemoryStack.stackPush()) {
             int w = old.viewport[2], h = old.viewport[3];
@@ -72,10 +76,10 @@ final class EntropyCreatureOutlinePass {
             GL11.glViewport(0, 0, fieldWidth, fieldHeight);
             GL11.glDisable(GL11.GL_DEPTH_TEST);
             GL11.glDepthMask(false);
-            GL30.glClearBufferfv(GL11.GL_COLOR, 0, memory.floats(0, 0, 0, 0));
-
+            GL30.glClearBufferfv(GL11.GL_COLOR, 0, duelColor == 0
+                    ? memory.floats(0, 0, 0, 0) : memory.floats(64, 1, 0, 1));
             if (!scissor(0, 0, fieldWidth, fieldHeight, null, minX, minY, maxX, maxY, crossesCamera, 22)) return;
-            int horizontal = EntropyCreatureShaders.distance.getId();
+            int horizontal = (duelColor == 0 ? EntropyCreatureShaders.distance : EntropyCreatureShaders.duelDistance).getId();
             GL20.glUseProgram(horizontal);
             GL20.glUniform1i(GL20.glGetUniformLocation(horizontal, "Sampler0"), 0);
             GL20.glUniform1i(GL20.glGetUniformLocation(horizontal, "Sampler1"), 1);
@@ -94,11 +98,15 @@ final class EntropyCreatureOutlinePass {
             GL11.glEnable(GL11.GL_BLEND);
             GL20.glBlendEquationSeparate(GL14.GL_FUNC_ADD, GL14.GL_FUNC_ADD);
             GL14.glBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
-            int outline = EntropyCreatureShaders.outline.getId();
+            int outline = (duelColor == 0 ? EntropyCreatureShaders.outline : EntropyCreatureShaders.duelOutline).getId();
             GL20.glUseProgram(outline);
             GL20.glUniform1i(GL20.glGetUniformLocation(outline, "Sampler0"), 0);
             GL20.glUniform1i(GL20.glGetUniformLocation(outline, "Sampler1"), 1);
             GL20.glUniform2f(GL20.glGetUniformLocation(outline, "FieldSize"), fieldWidth, fieldHeight);
+            if (duelColor != 0) {
+                GL20.glUniform3f(GL20.glGetUniformLocation(outline, "DuelColor"),
+                        ((duelColor >> 16) & 255) / 255F, ((duelColor >> 8) & 255) / 255F, (duelColor & 255) / 255F);
+            }
             GL20.glUniform2f(GL20.glGetUniformLocation(outline, "Origin"), Float.isFinite(minX) ? (minX + maxX + 2F) * .25F * fieldWidth : fieldWidth * .5F, Float.isFinite(minY) ? (minY + maxY + 2F) * .25F * fieldHeight : fieldHeight * .5F);
             GL20.glUniform1f(GL20.glGetUniformLocation(outline, "WidthScale"), Math.max(.65F, Math.min(1.35F, h / 1080F)));
             GL20.glUniform1f(GL20.glGetUniformLocation(outline, "Time"), time);

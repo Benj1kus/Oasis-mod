@@ -122,6 +122,7 @@ public final class ModBlocks {
     public static final RegistryObject<Block> ENTROPY_FOUNTAIN = BLOCKS.register("entropy_fountain", () -> new Block(BlockBehaviour.Properties.copy(Blocks.AMETHYST_BLOCK).lightLevel(state -> 10).strength(10.0F).requiresCorrectToolForDrops()));
     public static final RegistryObject<Block> KARAK_LOG = BLOCKS.register("karak_log", () -> new KarakLogBlock(BlockBehaviour.Properties.copy(Blocks.OAK_LOG).strength(3.0F).requiresCorrectToolForDrops()));
     public static final RegistryObject<Block> ENTROPY_LOG = BLOCKS.register("entropy_log", () -> new EntropyLogBlock(BlockBehaviour.Properties.copy(Blocks.OAK_LOG).strength(3.0F).requiresCorrectToolForDrops()));
+    public static final RegistryObject<Block> AZAZUL_STATUE = BLOCKS.register("azazul_statue", () -> new AzazulBlock(BlockBehaviour.Properties.of().sound(SoundType.DEEPSLATE_BRICKS).strength(3.0F).requiresCorrectToolForDrops()));
 
     public static final RegistryObject<Block> TOOTH_LEAVES = BLOCKS.register("tooth_leaves", () -> new ToothLeavesBlock(BlockBehaviour.Properties.copy(Blocks.STONE).sound(SoundType.GRASS).noOcclusion().strength(0.2F)));
     public static final RegistryObject<Block> TOOTH_GRASS = BLOCKS.register("tooth_grass", () -> new ToothGrassBlock(BlockBehaviour.Properties.copy(Blocks.GRASS_BLOCK).sound(SoundType.ROOTED_DIRT).noOcclusion().strength(0.5F)));

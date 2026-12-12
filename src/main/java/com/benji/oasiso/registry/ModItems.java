@@ -145,6 +145,7 @@ public final class ModItems {
     public static final RegistryObject<Item> LILY_ITEM = ITEMS.register("lily", () -> new PlaceOnWaterBlockItem(ModBlocks.LILY.get(), new Item.Properties()));
     public static final RegistryObject<Item> PIPUS_ITEM = ITEMS.register("pipus", () -> new BlockItem(ModBlocks.PIPUS.get(), new Item.Properties()));
 
+    public static final RegistryObject<Item> AZAZUL_STATUE_ITEM = ITEMS.register("azazul_statue", () -> new BlockItem(ModBlocks.AZAZUL_STATUE.get(), new Item.Properties()));
     public static final RegistryObject<Item> GRAVE_ITEM = ITEMS.register("grave", () -> new BlockItem(ModBlocks.GRAVE.get(), new Item.Properties()));
     public static final RegistryObject<Item> GEYSER_SMALL_ITEM = ITEMS.register("geyser_small", () -> new BlockItem(ModBlocks.GEYSER_SMALL.get(), new Item.Properties()));
     public static final RegistryObject<Item> GEYSER_BIG_ITEM = ITEMS.register("geyser_big", () -> new BlockItem(ModBlocks.GEYSER_BIG.get(), new Item.Properties()));

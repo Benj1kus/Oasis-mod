@@ -13,7 +13,7 @@ import java.io.IOException;
 
 @Mod.EventBusSubscriber(modid = Oasiso.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class EntropyCreatureShaders {
-    static ShaderInstance mask, distance, outline;
+    static ShaderInstance mask, distance, outline, duelDistance, duelOutline;
 
     private EntropyCreatureShaders() {
     }
@@ -25,9 +25,15 @@ public final class EntropyCreatureShaders {
     @SubscribeEvent
     public static void register(RegisterShadersEvent event) throws IOException {
         EntropyCreatureOutlinePass.release();
-        mask = distance = outline = null;
+        mask = distance = outline = duelDistance = duelOutline = null;
         event.registerShader(new ShaderInstance(event.getResourceProvider(), ResourceLocation.fromNamespaceAndPath(Oasiso.MODID, "entropy_creature_mask"), DefaultVertexFormat.POSITION_TEX), shader -> mask = shader);
         event.registerShader(new ShaderInstance(event.getResourceProvider(), ResourceLocation.fromNamespaceAndPath(Oasiso.MODID, "entropy_creature_distance"), DefaultVertexFormat.POSITION_TEX), shader -> distance = shader);
         event.registerShader(new ShaderInstance(event.getResourceProvider(), ResourceLocation.fromNamespaceAndPath(Oasiso.MODID, "entropy_creature_outline"), DefaultVertexFormat.POSITION_TEX), shader -> outline = shader);
+        event.registerShader(new ShaderInstance(event.getResourceProvider(), ResourceLocation.fromNamespaceAndPath(Oasiso.MODID, "azazul_distance"), DefaultVertexFormat.POSITION_TEX), shader -> duelDistance = shader);
+        event.registerShader(new ShaderInstance(event.getResourceProvider(), ResourceLocation.fromNamespaceAndPath(Oasiso.MODID, "azazul_outline"), DefaultVertexFormat.POSITION_TEX), shader -> duelOutline = shader);
+    }
+
+    static boolean duelReady() {
+        return mask != null && duelDistance != null && duelOutline != null;
     }
 }
