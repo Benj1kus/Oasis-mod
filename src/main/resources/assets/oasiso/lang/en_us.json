@@ -233,6 +233,8 @@
   "item.oasiso.qui_spawn_egg": "Qui Spawn Egg",
   "item.oasiso.cowrit_spawn_egg": "Cowritus Spawn Egg",
   "item.oasiso.kworm_spawn_egg": "Karakolus Spawn Egg",
+  "item.oasiso.azavil_spawn_egg": "Azavil Spawn Egg",
+  "item.oasiso.azavil_war_spawn_egg": "Azavil Warrior Spawn Egg",
 
   "item.oasiso.config_scroll": "Config Scroll",
 
@@ -277,6 +279,8 @@
   "entity.oasiso.cowrit": "Cowritus",
   "entity.oasiso.baby_cowrit": "Cowritus Larva",
   "entity.oasiso.karak_worm": "Karakolus",
+  "entity.oasiso.azavil": "Azavil",
+  "entity.oasiso.azavil_war": "Azavil Warrior",
 
   "item.oasiso.enchanted_book_hammer": "Enchanted Book",
   "tooltip.oasiso.enchanted_book_hammer": "Sand Hand",

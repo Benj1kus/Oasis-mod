@@ -279,6 +279,16 @@ public class ClientModEvents {
         );
 
         event.registerEntityRenderer(
+                ModEntities.AZAVIL.get(),
+                AzavilRenderer::new
+        );
+
+        event.registerEntityRenderer(
+                ModEntities.AZAVIL_WAR.get(),
+                AzavilWarRenderer::new
+        );
+
+        event.registerEntityRenderer(
                 ModEntities.COWRIT.get(),
                 CowritRenderer::new
         );
