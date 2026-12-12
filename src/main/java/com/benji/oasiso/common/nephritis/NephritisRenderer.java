@@ -1,6 +1,10 @@
 package com.benji.oasiso.common.nephritis;
 
 import com.benji.oasiso.Oasiso;
+import com.benji.oasiso.client.renderer.NephritisTrailPass;
+
+import java.util.List;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -96,7 +100,12 @@ public final class NephritisRenderer extends EntityRenderer<NephritisProjectile>
         double age = stuck ? spear.level().getGameTime() - data.getLong("Time") + partial : 0;
         if (!spear.history.isEmpty() && age < TRAIL_TICKS) {
             float strength = Mth.clamp(1.0F - (float) age / TRAIL_TICKS, 0, 1);
-            renderTrail(spear, poses, buffers, origin, tip, strength);
+            Vec3 head = tip;
+            List<Vec3> history = List.copyOf(spear.history);
+            Vec3 camera = entityRenderDispatcher.camera.getPosition();
+            Vector3f right = new Vector3f(1, 0, 0).rotate(entityRenderDispatcher.cameraOrientation());
+            Vector3f up = new Vector3f(0, 1, 0).rotate(entityRenderDispatcher.cameraOrientation());
+            NephritisTrailPass.submit(poses, buffers, (snapshot, target) -> renderTrail(history, snapshot, target, origin, head, strength, camera, right, up));
         }
 
         Vec3 direction = stuck ? NephritisProjectile.readVector(data, "Dir") : spear.getDeltaMovement().normalize();
@@ -173,13 +182,10 @@ public final class NephritisRenderer extends EntityRenderer<NephritisProjectile>
         out.vertex(pose.pose(), (float) p.x, (float) p.y, (float) p.z).color(255, 255, 255, alpha).uv(u, v).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(pose.normal(), 0, 1, 0).endVertex();
     }
 
-    private void renderTrail(NephritisProjectile spear, PoseStack poses, MultiBufferSource buffers, Vec3 origin, Vec3 head, float strength) {
+    private static void renderTrail(List<Vec3> history, PoseStack poses, MultiBufferSource buffers, Vec3 origin, Vec3 head, float strength, Vec3 camera, Vector3f right, Vector3f up) {
         VertexConsumer out = buffers.getBuffer(RenderType.entityTranslucentEmissive(TRAIL));
-        Vector3f right = new Vector3f(1, 0, 0).rotate(entityRenderDispatcher.cameraOrientation());
-        Vector3f up = new Vector3f(0, 1, 0).rotate(entityRenderDispatcher.cameraOrientation());
         Vec3 cameraRight = new Vec3(right.x(), right.y(), right.z());
         Vec3 cameraUp = new Vec3(up.x(), up.y(), up.z());
-        Vec3 camera = entityRenderDispatcher.camera.getPosition();
         Vec3 pixelX = cameraRight.scale(0.058);
         Vec3 pixelY = cameraUp.scale(0.058);
         Vec3 moteX = cameraRight.scale(0.043);
@@ -187,7 +193,7 @@ public final class NephritisRenderer extends EntityRenderer<NephritisProjectile>
         Vec3 start = head;
         double travelled = 0;
         int column = 0;
-        for (Vec3 end : spear.history) {
+        for (Vec3 end : history) {
             Vec3 delta = end.subtract(start);
             double length = delta.length();
             if (length < 0.001) continue;

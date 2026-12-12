@@ -47,7 +47,6 @@ public final class AzazulDuel {
     public static void open(ServerLevel level, BlockPos pos, BlockState state, Player player) {
         EntityType<?> type = ForgeRegistries.ENTITY_TYPES.getValue(ResourceLocation.fromNamespaceAndPath(Oasiso.MODID, "azavil_war"));
         if (type == null || !(type.create(level) instanceof AzavilWarEntity a) || !(type.create(level) instanceof AzavilWarEntity b)) {
-            player.displayClientMessage(Component.literal("Не удалось создать бойцов. Проверь регистрацию oasiso:azavil_war."), true);
             return;
         }
 
@@ -67,7 +66,7 @@ public final class AzazulDuel {
             if (++placed == 2) break;
         }
         if (placed < 2) {
-            player.displayClientMessage(Component.literal("Нужны две свободные площадки из сжатого нефрита в радиусе 10 блоков."), true);
+            player.displayClientMessage(Component.literal("You need to place  2 compressed nephritis"), true);
             return;
         }
         AzazulDuel duel = new AzazulDuel(level, pos, a, b);
@@ -85,7 +84,6 @@ public final class AzazulDuel {
         AzazulParticles.sparks(level, pos);
         AzazulParticles.smoke(level, a);
         AzazulParticles.smoke(level, b);
-        player.displayClientMessage(Component.literal("Выбери бойца правой кнопкой мыши"), true);
     }
 
     private static AzazulDuel find(ServerLevel level, BlockPos pos) {
@@ -131,7 +129,6 @@ public final class AzazulDuel {
         UUID id = player.getUUID();
         if (id.equals(owners[0]) || id.equals(owners[1])) return;
         if (owners[side] != null) {
-            player.displayClientMessage(Component.literal("Этот боец уже выбран"), true);
             return;
         }
         owners[side] = id;

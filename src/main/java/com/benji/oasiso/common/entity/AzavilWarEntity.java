@@ -37,6 +37,8 @@ public class AzavilWarEntity extends AbstractAzavilEntity {
     private static final double REACH = 2.0;
     private long nextAttack;
     private long nextPath;
+    private static final double SIGHT = 15.0D;
+    private long nextScan;
     private LivingEntity swingTarget;
 
     public AzavilWarEntity(EntityType<? extends Mob> type, Level level) {
@@ -159,6 +161,31 @@ public class AzavilWarEntity extends AbstractAzavilEntity {
         return true;
     }
 
+    private Mob findEnemy() {
+        Mob nearest = null;
+        double best = SIGHT * SIGHT;
+
+        for (Mob mob : level().getEntitiesOfClass(
+                Mob.class,
+                getBoundingBox().inflate(SIGHT),
+                AzavilEntity::isPrey)) {
+
+            double distance = distanceToSqr(mob);
+
+            if (distance <= best
+                    && mob.isAlive()
+                    && !isAlliedTo(mob)
+                    && canAttack(mob)
+                    && getSensing().hasLineOfSight(mob)) {
+
+                nearest = mob;
+                best = distance;
+            }
+        }
+
+        return nearest;
+    }
+
     @Override
     protected boolean tickDefense(long now) {
         if (duel != null) {
@@ -178,6 +205,23 @@ public class AzavilWarEntity extends AbstractAzavilEntity {
         if (target != null && (target.level() != level() || !target.isAlive() || !canAttack(target) || distanceToSqr(target) > 30 * 30)) {
             setTarget(null);
             target = null;
+        }
+        if (duel == null && target == null && now >= nextScan) {
+            nextScan = now + 5;
+
+            Mob enemy = findEnemy();
+
+            if (enemy != null) {
+                leavePair();
+
+                if (action() == Action.CLAP) {
+                    start(Action.FREE, 0);
+                }
+
+                setTarget(enemy);
+                target = getTarget();
+                nextPath = 0;
+            }
         }
         if (target != null) face(target);
         if (action() == Action.BLOCK && now < actionEnd) return true;
