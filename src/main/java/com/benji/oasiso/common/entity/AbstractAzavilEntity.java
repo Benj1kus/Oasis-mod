@@ -35,7 +35,7 @@ public abstract class AbstractAzavilEntity extends PathfinderMob implements GeoE
     private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("idle");
 
     protected enum Action {
-        FREE(IDLE), APPROACH(WALK), RUN(RawAnimation.begin().thenLoop("run")), TALK(RawAnimation.begin().thenLoop("talk")), CLAP(RawAnimation.begin().thenLoop("clap")), ATTACK(RawAnimation.begin().thenPlay("attack")), BLOCK(RawAnimation.begin().thenPlay("block"));
+        FREE(IDLE), APPROACH(WALK), RUN(RawAnimation.begin().thenLoop("run")), TALK(RawAnimation.begin().thenLoop("talk")), CLAP(RawAnimation.begin().thenLoop("clap")), ATTACK(RawAnimation.begin().thenPlay("attack")), BLOCK(RawAnimation.begin().thenPlay("block")), ATTACK_RUN(RawAnimation.begin().thenLoop("attack_run")), RELOAD(IDLE), LOOT_RUN(RawAnimation.begin().thenLoop("run"));
 
         final RawAnimation animation;
 
@@ -209,7 +209,8 @@ public abstract class AbstractAzavilEntity extends PathfinderMob implements GeoE
             Action current = action();
             if (current == Action.FREE || current == Action.APPROACH)
                 return state.setAndContinue(state.isMoving() ? WALK : IDLE);
-            if (current == Action.RUN && !state.isMoving()) return state.setAndContinue(IDLE);
+            if ((current == Action.RUN || current == Action.LOOT_RUN || current == Action.ATTACK_RUN) && !state.isMoving())
+                return state.setAndContinue(IDLE);
             return state.setAndContinue(current.animation);
         }));
     }

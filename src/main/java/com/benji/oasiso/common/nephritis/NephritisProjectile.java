@@ -1,5 +1,6 @@
 package com.benji.oasiso.common.nephritis;
 
+import com.benji.oasiso.common.entity.AzavilEntity;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
@@ -26,15 +27,33 @@ import java.util.Deque;
 
 public final class NephritisProjectile extends Projectile {
     static final int LIFETIME = 100;
-    static final float DAMAGE = 10.0F;
+    static final float DAMAGE = 6.0F;
     private static final EntityDataAccessor<CompoundTag> IMPACT = SynchedEntityData.defineId(NephritisProjectile.class, EntityDataSerializers.COMPOUND_TAG);
     final Deque<Vec3> history = new ArrayDeque<>();
     private int flightTicks;
     private ItemStack carriedSpear = ItemStack.EMPTY;
     private Direction blockFace;
+    private boolean azavilThrow;
 
     public NephritisProjectile(EntityType<? extends NephritisProjectile> type, Level level) {
         super(type, level);
+    }
+
+    public void launchFromAzavil(AzavilEntity hunter, LivingEntity target) {
+        azavilThrow = true;
+        setOwner(hunter);
+        setPos(hunter.getX(), hunter.getEyeY() - 0.10, hunter.getZ());
+        Vec3 aim = target.getBoundingBox().getCenter().subtract(position());
+        float speed = 2.5F;
+        double ticks = aim.length() / speed;
+        double lift = 0.025 * ticks * Math.max(0.0, ticks - 1.0);
+        shoot(aim.x, aim.y + lift, aim.z, speed, 0.0F);
+    }
+
+    @Override
+    protected boolean canHitEntity(Entity entity) {
+        return super.canHitEntity(entity) && (!azavilThrow || AzavilEntity.isPrey(entity)
+                && (getOwner() == null || !getOwner().isAlliedTo(entity)));
     }
 
     void setCarriedSpear(ItemStack stack) {
@@ -198,6 +217,7 @@ public final class NephritisProjectile extends Projectile {
         super.addAdditionalSaveData(tag);
         tag.put("Impact", impact().copy());
         tag.putInt("Flight", flightTicks);
+        tag.putBoolean("AzavilThrow", azavilThrow);
         if (!carriedSpear.isEmpty()) tag.put("CarriedSpear", carriedSpear.save(new CompoundTag()));
         if (blockFace != null) tag.putInt("BlockFace", blockFace.get3DDataValue());
     }
@@ -207,6 +227,7 @@ public final class NephritisProjectile extends Projectile {
         super.readAdditionalSaveData(tag);
         entityData.set(IMPACT, tag.getCompound("Impact"));
         flightTicks = tag.getInt("Flight");
+        azavilThrow = tag.getBoolean("AzavilThrow");
         carriedSpear = tag.contains("CarriedSpear") ? ItemStack.of(tag.getCompound("CarriedSpear")) : ItemStack.EMPTY;
         blockFace = tag.contains("BlockFace") ? Direction.from3DDataValue(tag.getInt("BlockFace")) : null;
     }
