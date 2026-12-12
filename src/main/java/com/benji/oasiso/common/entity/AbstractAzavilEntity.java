@@ -24,6 +24,7 @@ import software.bernie.geckolib.core.animation.AnimatableManager;
 import software.bernie.geckolib.core.animation.AnimationController;
 import software.bernie.geckolib.core.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
+import com.benji.oasiso.ModSounds;
 
 @Mod.EventBusSubscriber(modid = Oasiso.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public abstract class AbstractAzavilEntity extends PathfinderMob implements GeoEntity, GlowmaskEntity {
@@ -154,7 +155,15 @@ public abstract class AbstractAzavilEntity extends PathfinderMob implements GeoE
         }
         face(partner);
         if (isTalking()) {
-            if (distanceToSqr(partner) > 9 || !hasLineOfSight(partner)) leavePair();
+            if (distanceToSqr(partner) > 9 || !hasLineOfSight(partner)) {
+                leavePair();
+                return;
+            }
+            if ((actionEnd - now) % 20 == 0) {
+                float pitch = 1.0F + random.nextFloat() * 0.3F;
+                this.playSound(ModSounds.TALK.get(), 0.8F, pitch);
+            }
+
             return;
         }
         if (distanceToSqr(partner) <= 4 && hasLineOfSight(partner)) {

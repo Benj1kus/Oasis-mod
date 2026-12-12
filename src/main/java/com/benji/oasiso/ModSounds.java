@@ -83,6 +83,21 @@ public class ModSounds {
     public static final RegistryObject<SoundEvent> SAD_CAST = registerSoundEvent("sad_cast");
     public static final RegistryObject<SoundEvent> SAD_STUN = registerSoundEvent("sad_stun");
 
+    public static final RegistryObject<SoundEvent> AZAVIL_IDLE1 = registerSoundEvent("azavil_idle1");
+    public static final RegistryObject<SoundEvent> AZAVIL_IDLE2 = registerSoundEvent("azavil_idle2");
+    public static final RegistryObject<SoundEvent> AZAVIL_HURT = registerSoundEvent("azavil_hurt");
+    public static final RegistryObject<SoundEvent> AZAVIL_STEP = registerSoundEvent("azavil_step");
+    public static final RegistryObject<SoundEvent> AZAVIL_DEATH = registerSoundEvent("azavil_death");
+
+    public static final RegistryObject<SoundEvent> AZAVIL_WAR_IDLE1 = registerSoundEvent("azavil_war_idle1");
+    public static final RegistryObject<SoundEvent> AZAVIL_WAR_IDLE2 = registerSoundEvent("azavil_war_idle2");
+    public static final RegistryObject<SoundEvent> AZAVIL_WAR_HURT = registerSoundEvent("azavil_war_hurt");
+    public static final RegistryObject<SoundEvent> AZAVIL_WAR_STEP = registerSoundEvent("azavil_war_step");
+    public static final RegistryObject<SoundEvent> AZAVIL_WAR_DEATH = registerSoundEvent("azavil_war_death");
+
+    public static final RegistryObject<SoundEvent> TALK = registerSoundEvent("talk");
+
+
     public static final RegistryObject<SoundEvent> ANGER_IDLE1 = registerSoundEvent("anger_idle1");
     public static final RegistryObject<SoundEvent> ANGER_IDLE2 = registerSoundEvent("anger_idle2");
     public static final RegistryObject<SoundEvent> ANGER_IDLE3 = registerSoundEvent("anger_idle3");

@@ -1,11 +1,13 @@
 package com.benji.oasiso.common.entity;
 
+import com.benji.oasiso.ModSounds;
 import com.benji.oasiso.Oasiso;
 import com.benji.oasiso.common.nephritis.NephritisProjectile;
 import com.benji.oasiso.common.nephritis.NephritisSpearItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
@@ -18,6 +20,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
@@ -201,6 +204,29 @@ public class AzavilEntity extends AbstractAzavilEntity {
         super.readAdditionalSaveData(tag);
         loot.load(tag);
         nextThrow = tag.getLong("AzavilNextThrow");
+    }
+
+    @Override
+    protected SoundEvent getAmbientSound() {
+        if (isTalking()) return null;
+        SoundEvent[] sounds = {ModSounds.AZAVIL_IDLE1.get(), ModSounds.AZAVIL_IDLE2.get()};
+
+        return sounds[this.random.nextInt(sounds.length)];
+    }
+
+    @Override
+    protected SoundEvent getHurtSound(DamageSource damageSourceIn) {
+        return ModSounds.AZAVIL_HURT.get();
+    }
+
+    @Override
+    protected SoundEvent getDeathSound() {
+        return ModSounds.AZAVIL_DEATH.get();
+    }
+
+    @Override
+    protected void playStepSound(BlockPos pos, BlockState blockIn) {
+        this.playSound(ModSounds.AZAVIL_STEP.get(), 1.0F, 1.0F);
     }
 
     @Override

@@ -93,6 +93,19 @@
   "scarab_death": { "sounds": [ "oasiso:scarab_death" ] },
   "scarab_step": { "sounds": [ "oasiso:scarab_step" ] },
 
+  "azavil_idle1": { "sounds": [ "oasiso:azavil_idle1" ] },
+  "azavil_idle2": { "sounds": [ "oasiso:azavil_idle2" ] },
+  "azavil_death": { "sounds": [ "oasiso:azavil_death" ] },
+  "azavil_step": { "sounds": [ "oasiso:azavil_step" ] },
+  "azavil_hurt": { "sounds": [ "oasiso:azavil_hurt" ] },
+
+  "azavil_war_idle1": { "sounds": [ "oasiso:azavil_war_idle1" ] },
+  "azavil_war_idle2": { "sounds": [ "oasiso:azavil_war_idle2" ] },
+  "azavil_war_death": { "sounds": [ "oasiso:azavil_war_death" ] },
+  "azavil_war_step": { "sounds": [ "oasiso:azavil_war_step" ] },
+  "azavil_war_hurt": { "sounds": [ "oasiso:azavil_war_hurt" ] },
+  "talk": { "sounds": [ "oasiso:talk" ] },
+
   "sad_idle1": { "sounds": [ "oasiso:sad_idle1" ] },
   "sad_idle2": { "sounds": [ "oasiso:sad_idle2" ] },
   "sad_idle3": { "sounds": [ "oasiso:sad_idle3" ] },

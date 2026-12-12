@@ -1,9 +1,11 @@
 package com.benji.oasiso.common.entity;
 
+import com.benji.oasiso.ModSounds;
 import com.benji.oasiso.Oasiso;
 
 import java.util.UUID;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -11,6 +13,7 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -22,6 +25,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 
 public class AzavilWarEntity extends AbstractAzavilEntity {
     private static final EntityDataAccessor<CompoundTag> DUEL = SynchedEntityData.defineId(AzavilWarEntity.class, EntityDataSerializers.COMPOUND_TAG);
@@ -206,6 +210,29 @@ public class AzavilWarEntity extends AbstractAzavilEntity {
             nextPath = now + 7;
         }
         return true;
+    }
+
+    @Override
+    protected SoundEvent getAmbientSound() {
+        if (isTalking()) return null;
+        SoundEvent[] sounds = {ModSounds.AZAVIL_WAR_IDLE1.get(), ModSounds.AZAVIL_WAR_IDLE2.get()};
+
+        return sounds[this.random.nextInt(sounds.length)];
+    }
+
+    @Override
+    protected SoundEvent getHurtSound(DamageSource damageSourceIn) {
+        return ModSounds.AZAVIL_HURT.get();
+    }
+
+    @Override
+    protected SoundEvent getDeathSound() {
+        return ModSounds.AZAVIL_WAR_DEATH.get();
+    }
+
+    @Override
+    protected void playStepSound(BlockPos pos, BlockState blockIn) {
+        this.playSound(ModSounds.AZAVIL_WAR_STEP.get(), 1.0F, 1.0F);
     }
 
     private boolean inReach(LivingEntity target) {
