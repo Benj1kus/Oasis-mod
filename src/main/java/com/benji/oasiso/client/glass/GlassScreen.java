@@ -53,7 +53,7 @@ final class GlassScreen extends Screen {
     private ResourceLocation texture;
 
     GlassScreen(Player player) {
-        super(Component.translatable("item.oasiso.nephriying_glass"));
+        super(Component.translatable("item.oasiso.nephriying_glass2"));
         this.player = player;
         ru = Minecraft.getInstance().getLanguageManager().getSelected().startsWith("ru");
         Arrays.fill(source, -1);

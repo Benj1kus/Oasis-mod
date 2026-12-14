@@ -20,6 +20,8 @@ import java.util.Map;
 public final class GlassMagic {
     private static final String KEY = "oasiso:glass";
     private static volatile long serverTime, clientTime;
+    // Keep the timestamp briefly after expiry, without extending any enchantment.
+    public static final int DISSOLVE_TICKS = 24;
 
     private GlassMagic() {
     }
@@ -39,6 +41,16 @@ public final class GlassMagic {
     public static long remaining(ItemStack stack) {
         CompoundTag data = stack.getTagElement(KEY);
         return data == null ? 0 : Math.max(0, data.getLong("Until") - now());
+    }
+
+    /** -1 for no outline, 0 while charged, then 0..1 for the last visual fragments. */
+    public static float outlinePhase(ItemStack stack, float partialTick) {
+        CompoundTag data = stack.getTagElement(KEY);
+        if (data == null || !data.contains("Until") || data.getCompound("Effects").isEmpty()) return -1F;
+        long age = clientTime - data.getLong("Until");
+        if (age < 0) return 0F;
+        if (age >= DISSOLVE_TICKS) return -1F;
+        return (age + partialTick) / DISSOLVE_TICKS;
     }
 
     public static boolean active(ItemStack stack) {
@@ -80,7 +92,8 @@ public final class GlassMagic {
         var inventory = p.getInventory();
         for (int i = 0; i < inventory.getContainerSize(); i++) {
             ItemStack s = inventory.getItem(i);
-            if (s.getTagElement(KEY) != null && !active(s)) {
+            CompoundTag data = s.getTagElement(KEY);
+            if (data != null && serverTime - data.getLong("Until") >= DISSOLVE_TICKS) {
                 s.removeTagKey(KEY);
                 inventory.setChanged();
             }

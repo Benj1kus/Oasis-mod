@@ -5,7 +5,9 @@
   "compatibilityLevel": "JAVA_17",
   "refmap": "oasiso.grass_sway.refmap.json",
   "client": [
-    "client.EntropyInfectionShakeMixin"
+    "client.EntropyInfectionShakeMixin",
+    "client.GlassItemOutlineMixin",
+    "client.GlassArmorOutlineMixin"
   ],
   "injectors": {
     "defaultRequire": 1
