@@ -1,0 +1,69 @@
+{
+  "items": [
+    "oasiso:azavil_bond"
+  ],
+  "styles": {
+    "text": {
+      "palette": "oasiso:palettes/cyan",
+      "shine": true,
+      "glow": false,
+      "italic": false,
+      "bold": false
+    },
+    "highlight": {
+      "palette": "oasiso:palettes/yellow",
+      "shine": true,
+      "glow": true,
+      "italic": false,
+      "bold": false
+    },
+    "fallback": {
+      "palette": "oasiso:palettes/yellow",
+      "shine": false,
+      "glow": false,
+      "italic": false,
+      "bold": false
+    },
+    "text_2": {
+      "palette": "oasiso:palettes/blue",
+      "shine": true,
+      "glow": false,
+      "italic": false,
+      "bold": false
+    }
+  },
+  "lines": [
+    {
+      "text": {
+        "translate": "tooltip.oasiso.bond"
+      },
+      "text_style": "text",
+      "highlights": [
+        {
+          "match": {
+            "translate": "tooltip.oasiso.bond1"
+          },
+          "fallback": "Fistus Hammer",
+          "style": "highlight"
+        }
+      ],
+      "missing_highlight_style": "fallback"
+    },
+    {
+      "text": {
+        "translate": "tooltip.oasiso.bondd"
+      },
+      "text_style": "text",
+      "highlights": [
+        {
+          "match": {
+            "translate": "tooltip.oasiso.bondd1"
+          },
+          "fallback": "Fistus Hammer",
+          "style": "highlight"
+        }
+      ],
+      "missing_highlight_style": "fallback"
+    }
+  ]
+}

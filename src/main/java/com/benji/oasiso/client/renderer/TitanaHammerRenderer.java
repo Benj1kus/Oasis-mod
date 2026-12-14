@@ -1,5 +1,6 @@
 package com.benji.oasiso.client.renderer;
 
+import com.benji.oasiso.client.glass.GlassItemOutline;
 import com.benji.oasiso.client.model.TitanaHammerModel;
 import com.benji.oasiso.common.item.TitanaHammerItem;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -23,7 +24,7 @@ public final class TitanaHammerRenderer extends GeoItemRenderer<TitanaHammerItem
     public static final float FADE_END = 36F;
     public static final float OPACITY = 0.95F;
 
-    private final MultiBufferSource.BufferSource itemBuffers = MultiBufferSource.immediate(new BufferBuilder(65536));
+    private final MultiBufferSource.BufferSource itemBuffers = WeaponRenderBuffers.create(65536);
     private final ArrayList<float[]> triangles = new ArrayList<>();
     private boolean capture;
     private Matrix4f clipMatrix;
@@ -43,7 +44,8 @@ public final class TitanaHammerRenderer extends GeoItemRenderer<TitanaHammerItem
     @Override
     public void actuallyRender(PoseStack pose, TitanaHammerItem item, BakedGeoModel model, RenderType type, MultiBufferSource source, VertexConsumer vertices, boolean reRender, float partialTick, int light, int overlay, float red, float green, float blue, float alpha) {
         super.actuallyRender(pose, item, model, type, source, vertices, reRender, partialTick, light, overlay, red, green, blue, alpha);
-        if (reRender || source != itemBuffers || TitanaHammerShaders.mask == null || TitanaHammerShaders.outline == null)
+        if (reRender || GlassItemOutline.capturing(getCurrentItemStack())
+                || source != itemBuffers || TitanaHammerShaders.mask == null || TitanaHammerShaders.outline == null)
             return;
         itemBuffers.endBatch();
 

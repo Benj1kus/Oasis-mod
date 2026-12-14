@@ -20,12 +20,14 @@ import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 import org.lwjgl.opengl.*;
+import software.bernie.geckolib.animatable.GeoItem;
 
 import java.io.IOException;
 
 @Mod.EventBusSubscriber(modid = Oasiso.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class GlassItemOutline {
     private static final float HAND_WIDTH_1080 = 20F;
+    private static final float THIRD_PERSON_WIDTH_1080 = 6F;
     private static final float ARMOR_WIDTH_1080 = 6F;
     private static final float GUI_WIDTH = 2.85F;
     private static final Target HAND = new Target(false), ICON = new Target(false), ARMOR = new Target(true);
@@ -73,34 +75,50 @@ public final class GlassItemOutline {
         pending = null;
         if (failed || mask == null || distance == null || outline == null || stack.isEmpty()) return;
         boolean gui = context == ItemDisplayContext.GUI;
-        if (!armor && !gui && context != ItemDisplayContext.FIRST_PERSON_LEFT_HAND && context != ItemDisplayContext.FIRST_PERSON_RIGHT_HAND)
+        boolean third = context == ItemDisplayContext.THIRD_PERSON_LEFT_HAND
+                || context == ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
+        boolean world = armor || third;
+        if (!world && !gui && context != ItemDisplayContext.FIRST_PERSON_LEFT_HAND
+                && context != ItemDisplayContext.FIRST_PERSON_RIGHT_HAND)
             return;
         Minecraft mc = Minecraft.getInstance();
         float phase = GlassMagic.outlinePhase(stack, mc.getFrameTime());
         if (phase < 0 || phase >= 1 || mc.level == null) return;
         MultiBufferSource.BufferSource buffers;
         if (source instanceof MultiBufferSource.BufferSource direct) buffers = direct;
-        else if (armor && source == mc.renderBuffers().outlineBufferSource()) {
+        else if (world && source == mc.renderBuffers().outlineBufferSource()) {
             buffers = mc.renderBuffers().bufferSource();
         } else return;
         RenderTarget main = mc.getMainRenderTarget();
         if (!onMain(main)) return;
-        Region area = armor ? armorArea(main, pose) : gui ? iconArea(main, pose) : new Region(0, 0, main.viewWidth, main.viewHeight, Math.max(2F, HAND_WIDTH_1080 * main.viewHeight / 1080F));
+        Region area = world ? worldArea(main, pose, third, stack) : gui ? iconArea(main, pose)
+                : new Region(0, 0, main.viewWidth, main.viewHeight, Math.max(2F, HAND_WIDTH_1080 * main.viewHeight / 1080F));
         if (area == null) return;
-        Target target = armor ? ARMOR : gui ? ICON : HAND;
+        Target target = world ? ARMOR : gui ? ICON : HAND;
         buffers.endBatch();
         if (!onMain(main)) return;
         try {
             target.snapshot(main, area);
             float time = ((mc.level.getGameTime() % 2400L) + mc.getFrameTime()) / 20F;
-            pending = new Capture(buffers, target, area, phase, time, gui);
+            pending = new Capture(buffers, target, area, phase, time, gui, stack);
         } catch (RuntimeException ex) {
             disable(ex);
         }
     }
 
+    public static boolean capturing(ItemStack stack) {
+        return calls == 1 && pending != null && pending.stack == stack;
+    }
+
+    public static void finishBeforeTrail(ItemStack stack) {
+        if (capturing(stack)) finishCapture();
+    }
+
     public static void end() {
-        if (--calls != 0 || pending == null) return;
+        if (--calls == 0 && pending != null) finishCapture();
+    }
+
+    private static void finishCapture() {
         Capture pass = pending;
         pending = null;
         pass.buffers.endBatch();
@@ -118,19 +136,22 @@ public final class GlassItemOutline {
     }
 
     private record Capture(MultiBufferSource.BufferSource buffers, Target target, Region area, float phase, float time,
-                           boolean gui) {
+                           boolean gui, ItemStack stack) {
     }
 
     private record Region(int x, int y, int w, int h, float radius) {
     }
 
-    private static Region armorArea(RenderTarget main, PoseStack pose) {
+    private static Region worldArea(RenderTarget main, PoseStack pose, boolean third, ItemStack stack) {
         int w = main.viewWidth, h = main.viewHeight;
         Matrix4f clip = new Matrix4f(RenderSystem.getProjectionMatrix()).mul(RenderSystem.getModelViewMatrix()).mul(pose.last().pose());
-        float width = Math.max(2F, ARMOR_WIDTH_1080 * h / 1080F);
+        float width = Math.max(2F, (third ? THIRD_PERSON_WIDTH_1080 : ARMOR_WIDTH_1080) * h / 1080F);
+        float extent = third ? (stack.getItem() instanceof GeoItem ? 2.75F : 1.55F) : 1.75F;
+        float lowY = third ? -extent : -1.25F, highY = third ? extent : 2.25F;
         float minX = w, maxX = 0, minY = h, maxY = 0;
         for (int i = 0; i < 8; i++) {
-            Vector4f v = clip.transform(new Vector4f((i & 1) == 0 ? -1.75F : 1.75F, (i & 2) == 0 ? -1.25F : 2.25F, (i & 4) == 0 ? -1.75F : 1.75F, 1F));
+            Vector4f v = clip.transform(new Vector4f((i & 1) == 0 ? -extent : extent,
+                    (i & 2) == 0 ? lowY : highY, (i & 4) == 0 ? -extent : extent, 1F));
             if (v.w <= 0.001F) return new Region(0, 0, w, h, width);
             float x = (v.x / v.w + 1) * w * .5F, y = (v.y / v.w + 1) * h * .5F;
             minX = Math.min(minX, x);
@@ -138,7 +159,7 @@ public final class GlassItemOutline {
             minY = Math.min(minY, y);
             maxY = Math.max(maxY, y);
         }
-        width = Math.min(width, Math.max(1.5F, (maxY - minY) * .022F));
+        width = Math.min(width, Math.max(1.5F, (maxY - minY) * (third ? .0385F / extent : .022F)));
         int pad = (int) Math.ceil(4 * width + 3);
         int left = Math.max(0, (int) Math.floor(minX) - pad), bottom = Math.max(0, (int) Math.floor(minY) - pad);
         int right = Math.min(w, (int) Math.ceil(maxX) + pad), top = Math.min(h, (int) Math.ceil(maxY) + pad);

@@ -514,6 +514,12 @@
   "tooltip.oasiso.fl1": "sort",
   "tooltip.oasiso.cow": "Removes blocks lighting",
   "tooltip.oasiso.cow1": "blocks",
+  "tooltip.oasiso.glass": "Enchants items temporarily",
+  "tooltip.oasiso.glass1": "Enchants",
+  "tooltip.oasiso.bond": "Double [SHIFT] for a dash",
+  "tooltip.oasiso.bond1": "Double [SHIFT]",
+  "tooltip.oasiso.bondd": "[Left CTRL] while running to slide",
+  "tooltip.oasiso.bondd1": "[Left CTRL]",
 
   "gui.oasiso.paladin.title": "RAMIEL",
   "gui.oasiso.paladin.subtitle": "PALADIN",

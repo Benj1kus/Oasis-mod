@@ -1,5 +1,7 @@
 package com.benji.oasiso.client.soulcast;
 
+import com.benji.oasiso.common.soulcast.BondMove;
+import net.minecraft.util.Mth;
 import com.mojang.blaze3d.vertex.*;
 import com.mojang.math.Axis;
 
@@ -29,12 +31,24 @@ final class SoulPlayerVisual implements GeoAnimatable {
     final AbstractClientPlayer player;
     private static final RawAnimation SUMMON = RawAnimation.begin().thenPlay("summon_souls");
     private static final RawAnimation CHILL = RawAnimation.begin().thenPlayAndHold("chill");
+    private static final RawAnimation DASH = RawAnimation.begin().thenPlayAndHold("dash");
+    private static final RawAnimation SLIDE = RawAnimation.begin().thenPlayAndHold("slide");
+    final BondMove.Action move;
     final boolean chill;
     boolean priming = true;
     boolean strikePlayed;
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
 
     SoulPlayerVisual(AbstractClientPlayer p, long start, float yaw, boolean chill) {
+        this(p, start, yaw, chill, null);
+    }
+
+    SoulPlayerVisual(AbstractClientPlayer p, BondMove.Action move) {
+        this(p, move.token, move.yaw, false, move);
+    }
+
+    private SoulPlayerVisual(AbstractClientPlayer p, long start, float yaw, boolean chill, BondMove.Action move) {
+        this.move = move;
         this.chill = chill;
         this.player = p;
         this.start = start;
@@ -45,7 +59,20 @@ final class SoulPlayerVisual implements GeoAnimatable {
     }
 
     double age() {
+        if (move != null) return priming ? 0 : move.elapsed + Minecraft.getInstance().getFrameTime();
         return priming ? 0 : Math.max(0, player.level().getGameTime() - start + Minecraft.getInstance().getFrameTime());
+    }
+
+    float blend() {
+        if (move == null) return 1;
+        float age = (float)age();
+        float t = Mth.clamp(Math.min(age, move.duration - age) / (move.slide ? 4F : 2F), 0F, 1F);
+        return t * t * (3F - 2F * t);
+    }
+
+    private RawAnimation animation() {
+        if (move != null) return move.slide ? SLIDE : DASH;
+        return chill ? CHILL : SUMMON;
     }
 
     public double getTick(Object o) {
@@ -57,7 +84,7 @@ final class SoulPlayerVisual implements GeoAnimatable {
     }
 
     public void registerControllers(AnimatableManager.ControllerRegistrar c) {
-        c.add(new AnimationController<SoulPlayerVisual>(this, "summon", 0, s -> s.setAndContinue(chill ? CHILL : SUMMON)) {
+        c.add(new AnimationController<SoulPlayerVisual>(this, "summon", 0, s -> s.setAndContinue(animation())) {
             @Override
             protected double adjustTick(double tick) {
                 super.adjustTick(tick);
@@ -65,7 +92,7 @@ final class SoulPlayerVisual implements GeoAnimatable {
             }
         }.setCustomInstructionKeyframeHandler(event -> {
             var key = event.getKeyframeData();
-            if (!chill && !strikePlayed && !priming) {
+            if (move == null && !chill && !strikePlayed && !priming) {
                 for (String instruction : key.getInstructions().split(";")) {
                     if ("soul_summon".equals(instruction.trim())) {
                         strikePlayed = true;
@@ -98,7 +125,8 @@ final class SoulPlayerVisual implements GeoAnimatable {
     }
 
     void root(PoseStack pose) {
-        pose.mulPose(Axis.YP.rotationDegrees(180 - yaw));
+        float angle = move == null ? yaw : Mth.rotLerp(blend(), player.yBodyRot, yaw);
+        pose.mulPose(Axis.YP.rotationDegrees(180 - angle));
         pose.scale(.9375F, .9375F, .9375F);
     }
 
@@ -132,6 +160,38 @@ final class SoulPlayerVisual implements GeoAnimatable {
 
         public ResourceLocation getAnimationResource(SoulPlayerVisual a) {
             return id("animations/soul_player.animation.json");
+        }
+
+        @Override
+        public void setCustomAnimations(SoulPlayerVisual a, long id, AnimationState<SoulPlayerVisual> state) {
+            if (a.move == null) return;
+            float f = a.blend();
+            if (f >= 1) return;
+            float frame = Minecraft.getInstance().getFrameTime();
+            float swing = Mth.cos(a.player.walkAnimation.position(frame) * .6662F)
+                    * Math.min(1, a.player.walkAnimation.speed(frame));
+            mix("Right Leg", -1.4F * swing, 0, f);
+            mix("Left Leg", 1.4F * swing, 0, f);
+            mix("Right Arm", swing, 0, f);
+            mix("Left Arm", -swing, 0, f);
+            mix("Head", -a.player.getXRot() * Mth.DEG_TO_RAD,
+                    -Mth.wrapDegrees(a.player.yHeadRot - a.player.yBodyRot) * Mth.DEG_TO_RAD, f);
+            mix("Waist", 0, 0, f);
+            mix("player", 0, 0, f);
+        }
+
+        private void mix(String name, float x, float y, float f) {
+            var b = getBone(name).orElse(null);
+            if (b == null) return;
+            b.setRotX(Mth.lerp(f, x, b.getRotX()));
+            b.setRotY(Mth.lerp(f, y, b.getRotY()));
+            b.setRotZ(f * b.getRotZ());
+            b.setPosX(f * b.getPosX());
+            b.setPosY(f * b.getPosY());
+            b.setPosZ(f * b.getPosZ());
+            b.setScaleX(Mth.lerp(f, 1F, b.getScaleX()));
+            b.setScaleY(Mth.lerp(f, 1F, b.getScaleY()));
+            b.setScaleZ(Mth.lerp(f, 1F, b.getScaleZ()));
         }
 
         @Override

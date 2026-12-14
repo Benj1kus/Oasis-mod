@@ -1,5 +1,6 @@
 package com.benji.oasiso.client.renderer;
 
+import com.benji.oasiso.client.glass.GlassItemOutline;
 import com.benji.oasiso.client.model.ApolSpearModel;
 import com.benji.oasiso.common.item.ApolSpearItem;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -27,7 +28,7 @@ public class ApolSpearRenderer extends GeoItemRenderer<ApolSpearItem> {
     public static final float FADE_END = 36F;
     public static final float OPACITY = 0.95F;
 
-    private final MultiBufferSource.BufferSource ownBuffers = MultiBufferSource.immediate(new BufferBuilder(32768));
+    private final MultiBufferSource.BufferSource ownBuffers = WeaponRenderBuffers.create(32768);
     private final ArrayList<float[]> triangles = new ArrayList<>();
 
     private Matrix4f tipPose;
@@ -54,9 +55,11 @@ public class ApolSpearRenderer extends GeoItemRenderer<ApolSpearItem> {
         tipPose = null;
         try {
             super.renderByItem(stack, context, pose, ownBuffers, light, overlay);
-            ownBuffers.endBatch(); // Это вызовет actuallyRender, где сработает обводка
-            if (tipPose != null)
+            ownBuffers.endBatch();
+            if (tipPose != null) {
+                GlassItemOutline.finishBeforeTrail(stack);
                 ApollyonSpearTrail.renderItem(GeoItem.getId(stack), context.ordinal(), tipPose, Minecraft.getInstance().getFrameTime());
+            }
         } finally {
             captureTip = false;
             tipPose = null;
@@ -67,10 +70,11 @@ public class ApolSpearRenderer extends GeoItemRenderer<ApolSpearItem> {
     public void actuallyRender(PoseStack pose, ApolSpearItem item, BakedGeoModel model, RenderType type, MultiBufferSource source, VertexConsumer vertices, boolean reRender, float partialTick, int light, int overlay, float red, float green, float blue, float alpha) {
         super.actuallyRender(pose, item, model, type, source, vertices, reRender, partialTick, light, overlay, red, green, blue, alpha);
 
-        if (reRender || source != ownBuffers || ApolSpearShaders.mask == null || ApolSpearShaders.outline == null)
+        if (reRender || GlassItemOutline.capturing(getCurrentItemStack())
+                || source != ownBuffers || ApolSpearShaders.mask == null || ApolSpearShaders.outline == null)
             return;
 
-        ownBuffers.endBatch(); // Сбрасываем основной рендер перед обводкой
+        ownBuffers.endBatch();
 
         triangles.clear();
         clipMatrix = new Matrix4f(RenderSystem.getProjectionMatrix()).mul(RenderSystem.getModelViewMatrix());

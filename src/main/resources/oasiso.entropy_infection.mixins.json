@@ -7,7 +7,8 @@
   "client": [
     "client.EntropyInfectionShakeMixin",
     "client.GlassItemOutlineMixin",
-    "client.GlassArmorOutlineMixin"
+    "client.GlassArmorOutlineMixin",
+    "client.BondCameraAccess"
   ],
   "injectors": {
     "defaultRequire": 1

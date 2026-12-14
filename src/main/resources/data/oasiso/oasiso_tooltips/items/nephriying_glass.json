@@ -1,0 +1,46 @@
+{
+  "items": [
+    "oasiso:nephriying_glass"
+  ],
+  "styles": {
+    "text": {
+      "palette": "oasiso:palettes/cyan",
+      "shine": true,
+      "glow": false,
+      "italic": false,
+      "bold": false
+    },
+    "highlight": {
+      "palette": "oasiso:palettes/gold_orange",
+      "shine": true,
+      "glow": true,
+      "italic": false,
+      "bold": false
+    },
+    "fallback": {
+      "palette": "oasiso:palettes/gold_orange",
+      "shine": false,
+      "glow": false,
+      "italic": false,
+      "bold": false
+    }
+  },
+  "lines": [
+    {
+      "text": {
+        "translate": "tooltip.oasiso.glass"
+      },
+      "text_style": "text",
+      "highlights": [
+        {
+          "match": {
+            "translate": "tooltip.oasiso.glass1"
+          },
+          "fallback": "[RMB]",
+          "style": "highlight"
+        }
+      ],
+      "missing_highlight_style": "fallback"
+    }
+  ]
+}
