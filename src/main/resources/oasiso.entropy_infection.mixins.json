@@ -12,6 +12,7 @@
   },
   "mixins": [
     "FatLightEngineMixin",
-    "FatChunkMixin"
+    "FatChunkMixin",
+    "GlassStackMixin"
   ]
 }
