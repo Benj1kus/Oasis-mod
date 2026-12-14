@@ -27,6 +27,7 @@ public final class ModEntities {
 
     public static final RegistryObject<EntityType<AzavilEntity>> AZAVIL = ENTITIES.register("azavil", () -> EntityType.Builder.of(AzavilEntity::new, MobCategory.CREATURE).sized(1.125f, 1.3125f).clientTrackingRange(8).build(ResourceLocation.fromNamespaceAndPath(MODID, "azavil").toString()));
     public static final RegistryObject<EntityType<AzavilWarEntity>> AZAVIL_WAR = ENTITIES.register("azavil_war", () -> EntityType.Builder.of(AzavilWarEntity::new, MobCategory.CREATURE).sized(1.125f, 2.375f).clientTrackingRange(8).build(ResourceLocation.fromNamespaceAndPath(MODID, "azavil_war").toString()));
+    public static final RegistryObject<EntityType<AzavilMonEntity>> AZAVIL_MON = ENTITIES.register("azavil_mon", () -> EntityType.Builder.of(AzavilMonEntity::new, MobCategory.CREATURE).sized(1.125f, 2.375f).clientTrackingRange(8).build(ResourceLocation.fromNamespaceAndPath(MODID, "azavil_mon").toString()));
 
     public static final RegistryObject<EntityType<QuiEntity>> QUI = ENTITIES.register("qui", () -> EntityType.Builder.of(QuiEntity::new, MobCategory.CREATURE).sized(0.5f, 0.625f).clientTrackingRange(8).build(ResourceLocation.fromNamespaceAndPath(MODID, "qui").toString()));
     public static final RegistryObject<EntityType<CowritEntity>> COWRIT = ENTITIES.register("cowrit", () -> EntityType.Builder.of(CowritEntity::new, MobCategory.CREATURE).sized(1.5f, 1.25f).clientTrackingRange(8).build(ResourceLocation.fromNamespaceAndPath(MODID, "cowrit").toString()));

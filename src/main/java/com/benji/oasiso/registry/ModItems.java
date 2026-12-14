@@ -221,6 +221,7 @@ public final class ModItems {
     public static final RegistryObject<Item> AZUMALIT_LEGGINGS = ITEMS.register("azumalit_leggings", () -> new AzumalitArmorItem(ArmorItem.Type.LEGGINGS, new Item.Properties().stacksTo(1)));
     public static final RegistryObject<Item> AZUMALIT_BOOTS = ITEMS.register("azumalit_boots", () -> new AzumalitArmorItem(ArmorItem.Type.BOOTS, new Item.Properties().stacksTo(1)));
 
+    public static final RegistryObject<Item> AZAVIL_BOND = ITEMS.register("azavil_bond", () -> new BondArmorItem(ArmorItem.Type.HELMET, new Item.Properties().stacksTo(1)));
 
     public static final RegistryObject<Item> SOUL_HELMET = ITEMS.register("soul_helmet", () -> new SoulArmorItem(ArmorItem.Type.HELMET, new Item.Properties().stacksTo(1)));
     public static final RegistryObject<Item> SOUL_CHESTPLATE = ITEMS.register("soul_chestplate", () -> new SoulArmorItem(ArmorItem.Type.CHESTPLATE, new Item.Properties().stacksTo(1)));
@@ -232,12 +233,15 @@ public final class ModItems {
     public static final RegistryObject<Item> ENTROPY_CHESTPLATE = ITEMS.register("entropy_chestplate", () -> new EntropyChestplateItem(new Item.Properties().stacksTo(1).fireResistant()));
 
     public static final RegistryObject<Item> SCARAB_CORE = ITEMS.register("scarab_core", () -> new ScarabCoreItem(ModEntities.SCARAB, 0xFFFFFF, 0xFFFFFF, new Item.Properties().durability(5)));
+    public static final RegistryObject<Item> NEPHRIYING_GLASS = ITEMS.register("nephriying_glass", () -> new Item(new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> AZAVIL_COIN = ITEMS.register("azavil_coin", () -> new Item(new Item.Properties().stacksTo(32)));
 
     public static final RegistryObject<Item> SEEMLESS_CURVE_BANNER_ITEM = ITEMS.register("seemless_curve_banner", () -> new SeamlessCurveBannerItem(new Item.Properties().stacksTo(16)));
     public static final RegistryObject<Item> SEEMLESS_CURVE_CHAIN_ITEM = ITEMS.register("seemless_curve_chain", () -> new SeamlessCurveChainItem(new Item.Properties().stacksTo(16)));
 
     public static final RegistryObject<Item> AZAVIL_SPAWN_EGG = ITEMS.register("azavil_spawn_egg", () -> new net.minecraftforge.common.ForgeSpawnEggItem(ModEntities.AZAVIL, 0xFFFFFF, 0xFFFFFF, new Item.Properties()));
     public static final RegistryObject<Item> AZAVIL_WAR_SPAWN_EGG = ITEMS.register("azavil_war_spawn_egg", () -> new net.minecraftforge.common.ForgeSpawnEggItem(ModEntities.AZAVIL_WAR, 0xFFFFFF, 0xFFFFFF, new Item.Properties()));
+    public static final RegistryObject<Item> AZAVIL_MON_SPAWN_EGG = ITEMS.register("azavil_mon_spawn_egg", () -> new net.minecraftforge.common.ForgeSpawnEggItem(ModEntities.AZAVIL_MON, 0xFFFFFF, 0xFFFFFF, new Item.Properties()));
     public static final RegistryObject<Item> KWORM_SPAWN_EGG = ITEMS.register("kworm_spawn_egg", () -> new net.minecraftforge.common.ForgeSpawnEggItem(ModEntities.KARAK_WORM, 0xFFFFFF, 0xFFFFFF, new Item.Properties()));
     public static final RegistryObject<Item> COWRIT_SPAWN_EGG = ITEMS.register("cowrit_spawn_egg", () -> new net.minecraftforge.common.ForgeSpawnEggItem(ModEntities.COWRIT, 0xFFFFFF, 0xFFFFFF, new Item.Properties()));
     public static final RegistryObject<Item> QUI_SPAWN_EGG = ITEMS.register("qui_spawn_egg", () -> new net.minecraftforge.common.ForgeSpawnEggItem(ModEntities.QUI, 0xFFFFFF, 0xFFFFFF, new Item.Properties()));

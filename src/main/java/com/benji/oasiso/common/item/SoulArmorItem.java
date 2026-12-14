@@ -1,6 +1,5 @@
 package com.benji.oasiso.common.item;
 
-import com.benji.oasiso.client.renderer.AzumalitArmorRenderer;
 import com.benji.oasiso.config.OsirisRealmConfig;
 import com.benji.oasiso.registry.ModItems;
 import com.google.common.collect.Multimap;
@@ -32,7 +31,7 @@ public class SoulArmorItem extends ArmorItem implements GeoItem {
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
 
     public SoulArmorItem(Type type, Properties properties) {
-        super(AzumalitArmorMaterial.INSTANCE, type, properties.fireResistant());
+        super(SoulArmorMaterial.INSTANCE, type, properties.fireResistant());
     }
 
     @Override
@@ -70,7 +69,7 @@ public class SoulArmorItem extends ArmorItem implements GeoItem {
                 this.getType(),
                 this.getDefense(),
                 this.getToughness(),
-                AzumalitArmorMaterial.INSTANCE.getKnockbackResistance()
+                SoulArmorMaterial.INSTANCE.getKnockbackResistance()
         );
     }
 

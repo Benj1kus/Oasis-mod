@@ -71,13 +71,19 @@ public class AzavilWarEntity extends AbstractAzavilEntity {
         face(rival);
     }
 
-    void syncDuel(UUID owner, UUID other, boolean fighting, boolean first) {
+    void syncDuel(UUID owner, UUID other, boolean fighting, boolean first, int stake) {
         CompoundTag state = new CompoundTag();
         if (owner != null) state.putUUID("Owner", owner);
         if (other != null) state.putUUID("Other", other);
         state.putBoolean("Fighting", fighting);
         state.putBoolean("First", first);
+        state.putInt("Stake", stake);
         entityData.set(DUEL, state);
+    }
+
+    public int displayedStake() {
+        CompoundTag data = entityData.get(DUEL);
+        return data.contains("Stake") ? data.getInt("Stake") : -1;
     }
 
     public int outlineColor(UUID viewer) {
@@ -106,7 +112,7 @@ public class AzavilWarEntity extends AbstractAzavilEntity {
     @Override
     protected InteractionResult mobInteract(Player player, InteractionHand hand) {
         if (entityData.get(DUEL).isEmpty()) return super.mobInteract(player, hand);
-        if (duel != null) duel.select(this, player);
+        if (duel != null) duel.select(this, player, hand);
         return InteractionResult.sidedSuccess(level().isClientSide);
     }
 

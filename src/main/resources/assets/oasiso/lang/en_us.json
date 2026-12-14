@@ -207,6 +207,9 @@
   "item.oasiso.smoked_cowrit_meat": "Smoked Cowritus Meat",
   "item.oasiso.relax_bottle": "Relaxit bottle",
   "item.oasiso.nephritis_spear": "Nephritis Spear",
+  "item.oasiso.nephriying_glass": "Nephriying Glass",
+  "item.oasiso.azavil_coin": "Azazul Coin",
+  "item.oasiso.azavil_bond": "Blindbond",
 
   "gui.oasiso.corerem.cooldown": "Amulet: %ss",
   "message.oasiso.corerem.recharging": "All emotions are recharging",
@@ -237,6 +240,7 @@
   "item.oasiso.kworm_spawn_egg": "Karakolus Spawn Egg",
   "item.oasiso.azavil_spawn_egg": "Azavil Spawn Egg",
   "item.oasiso.azavil_war_spawn_egg": "Azavil Warrior Spawn Egg",
+  "item.oasiso.azavil_mon_spawn_egg": "Azavil Connoisseur Spawn Egg",
 
   "item.oasiso.config_scroll": "Config Scroll",
 
@@ -283,6 +287,7 @@
   "entity.oasiso.karak_worm": "Karakolus",
   "entity.oasiso.azavil": "Azavil",
   "entity.oasiso.azavil_war": "Azavil Warrior",
+  "entity.oasiso.azavil_mon": "Azavil Connoisseur",
 
   "item.oasiso.enchanted_book_hammer": "Enchanted Book",
   "tooltip.oasiso.enchanted_book_hammer": "Sand Hand",

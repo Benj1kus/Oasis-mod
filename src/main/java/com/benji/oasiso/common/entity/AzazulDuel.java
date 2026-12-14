@@ -8,10 +8,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
@@ -31,6 +31,9 @@ public final class AzazulDuel {
     private final BlockPos statue;
     private final AzavilWarEntity[] fighters;
     private final UUID[] owners = new UUID[2];
+    private final int[] stakes = new int[2];
+    private final int[] shown = {-1, -1};
+    private final long[] countStart = new long[2];
     private long deadline;
     private int first = -1;
     private boolean fighting;
@@ -118,11 +121,11 @@ public final class AzazulDuel {
 
     private void sync() {
         for (int i = 0; i < 2; i++) {
-            fighters[i].syncDuel(owners[i], owners[1 - i], fighting, i == first);
+            fighters[i].syncDuel(owners[i], owners[1 - i], fighting, i == first, shown[i]);
         }
     }
 
-    void select(AzavilWarEntity fighter, Player player) {
+    void select(AzavilWarEntity fighter, Player player, InteractionHand hand) {
         if (closed || fighting || level.getGameTime() >= deadline || player.isSpectator() || !player.isAlive() || !valid(fighter))
             return;
         int side = fighter == fighters[0] ? 0 : 1;
@@ -131,18 +134,42 @@ public final class AzazulDuel {
         if (owners[side] != null) {
             return;
         }
+        ItemStack stack = player.getItemInHand(hand);
+        int bet = stack.is(ModItems.AZAVIL_COIN.get()) ? Math.min(32, stack.getCount()) : 0;
+        long now = level.getGameTime();
         owners[side] = id;
-        level.playSound(null, fighter.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.9F, 1.3F);
-        if (first >= 0) {
-            begin();
-            return;
+        if (bet > 0) {
+            stakes[side] = bet;
+            shown[side] = 0;
+            countStart[side] = now;
+            stack.shrink(bet);
+            player.getInventory().setChanged();
+            AzavilCoins.get(level).reserve(id, bet);
         }
-        first = side;
-        boolean another = level.players().stream().anyMatch(p -> p != player && p.isAlive() && !p.isSpectator() && p.distanceToSqr(Vec3.atCenterOf(statue)) <= 16 * 16);
-        if (another) {
-            deadline = level.getGameTime() + JOIN_TICKS;
-            sync();
-        } else begin();
+        level.playSound(null, fighter.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME,
+                SoundSource.PLAYERS, 0.9F, 1.3F);
+        boolean joining = first >= 0;
+        if (!joining) first = side;
+        boolean waiting = !joining && level.players().stream().anyMatch(p -> p != player && p.isAlive()
+                && !p.isSpectator() && p.distanceToSqr(Vec3.atCenterOf(statue)) <= 16 * 16);
+        deadline = now + (waiting ? JOIN_TICKS : 0);
+        for (int i = 0; i < 2; ++i) {
+            if (stakes[i] > 0) deadline = Math.max(deadline, countStart[i] + stakes[i] + 5);
+        }
+        if (deadline <= now) begin();
+        else sync();
+    }
+
+    private void countBets(long now) {
+        boolean changed = false;
+        for (int i = 0; i < 2; i++) {
+            if (shown[i] < 0 || shown[i] >= stakes[i] || now <= countStart[i]) continue;
+            int value = ++shown[i];
+            changed = true;
+            level.playSound(null, fighters[i].blockPosition(), SoundEvents.AMETHYST_BLOCK_HIT,
+                    SoundSource.PLAYERS, 0.38F, 0.8F + 1.1F * value / stakes[i]);
+        }
+        if (changed) sync();
     }
 
     private void begin() {
@@ -169,6 +196,7 @@ public final class AzazulDuel {
                 return;
             }
         }
+        if (!fighting) countBets(now);
         if (now >= deadline) {
             if (!fighting && first >= 0) begin();
             else close();
@@ -180,17 +208,35 @@ public final class AzazulDuel {
         int side = loser == fighters[0] ? 1 : 0;
         winner = fighters[side];
         deadline = winner.celebrate();
-        if (owners[side] == null) return;
-        ServerPlayer player = level.getServer().getPlayerList().getPlayer(owners[side]);
-        if (player == null) return;
-        ItemStack reward = new ItemStack(ModItems.SCARAB_CORE.get());
-        if (!player.getInventory().add(reward)) player.drop(reward, false);
-        player.playNotifySound(SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.8F, 1.55F);
+        AzavilCoins coins = AzavilCoins.get(level);
+        for (int i = 0; i < 2; ++i) {
+            if (stakes[i] > 0) coins.release(owners[i], stakes[i]);
+        }
+        if (owners[side] != null) {
+            coins.pay(level, owners[side], prize(stakes[side], stakes[1 - side]), true);
+        }
+    }
+
+    static int prize(int bet, int other) {
+        if (bet == 0) return 1;
+        return other > 0 ? bet + other : bet * 2;
+    }
+
+    void interrupted() {
+        if (!closed && winner == null) close();
     }
 
     private void close() {
         if (closed) return;
         closed = true;
+        if (winner == null) {
+            for (int i = 0; i < 2; ++i) {
+                if (stakes[i] == 0) continue;
+                AzavilCoins coins = AzavilCoins.get(level);
+                coins.release(owners[i], stakes[i]);
+                coins.pay(level, owners[i], stakes[i], false);
+            }
+        }
         for (AzavilWarEntity mob : fighters) {
             if (!mob.isRemoved()) {
                 if (mob.isAlive()) AzazulParticles.smoke(level, mob);

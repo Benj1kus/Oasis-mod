@@ -38,6 +38,17 @@ public class AzavilWarRenderer extends GeoEntityRenderer<AzavilWarEntity> {
 
     @Override
     public void render(AzavilWarEntity entity, float yaw, float partial, PoseStack pose, MultiBufferSource source, int light) {
+        int bet = entity.displayedStake();
+        if (bet >= 0 && !entity.isInvisible()) {
+            var font = Minecraft.getInstance().font;
+            var number = net.minecraft.network.chat.Component.literal(Integer.toString(bet));
+            pose.pushPose();
+            pose.translate(0, entity.getBbHeight() + 0.47, 0);
+            pose.mulPose(Minecraft.getInstance().getEntityRenderDispatcher().cameraOrientation());
+            pose.scale(-0.039F, -0.039F, 0.039F);
+            font.drawInBatch8xOutline(number.getVisualOrderText(), -font.width(number) / 2F, -4F, 0xFF16F2BA, 0xFF0F6A94, pose.last().pose(), source, net.minecraft.client.renderer.LightTexture.FULL_BRIGHT);
+            pose.popPose();
+        }
         var player = Minecraft.getInstance().player;
         int color = player == null ? 0 : entity.outlineColor(player.getUUID());
         if (color == 0 || !EntropyCreatureShaders.duelReady()) {

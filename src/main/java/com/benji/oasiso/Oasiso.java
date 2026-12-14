@@ -445,6 +445,7 @@ public class Oasiso {
         public static void registerAttributes(EntityAttributeCreationEvent event) {
             event.put(ModEntities.AZAVIL.get(), AzavilEntity.createAttributes().build());
             event.put(ModEntities.AZAVIL_WAR.get(), AzavilWarEntity.createAttributes().build());
+            event.put(ModEntities.AZAVIL_MON.get(), AzavilMonEntity.createAttributes().build());
             event.put(ModEntities.KARAK_WORM.get(), KarakWormEntity.createAttributes().build());
             event.put(ModEntities.BABY_COWRIT.get(), BabyCowritEntity.createAttributes().build());
             event.put(ModEntities.COWRIT.get(), CowritEntity.createAttributes().build());
