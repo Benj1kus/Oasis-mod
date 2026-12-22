@@ -239,6 +239,7 @@ public final class ModItems {
     public static final RegistryObject<Item> SEEMLESS_CURVE_BANNER_ITEM = ITEMS.register("seemless_curve_banner", () -> new SeamlessCurveBannerItem(new Item.Properties().stacksTo(16)));
     public static final RegistryObject<Item> SEEMLESS_CURVE_CHAIN_ITEM = ITEMS.register("seemless_curve_chain", () -> new SeamlessCurveChainItem(new Item.Properties().stacksTo(16)));
 
+    public static final RegistryObject<Item> SCARABQ_SPAWN_EGG = ITEMS.register("scarabq_spawn_egg", () -> new net.minecraftforge.common.ForgeSpawnEggItem(ModEntities.SCARAB_QUEEN, 0xFFFFFF, 0xFFFFFF, new Item.Properties()));
     public static final RegistryObject<Item> AZAVIL_SPAWN_EGG = ITEMS.register("azavil_spawn_egg", () -> new net.minecraftforge.common.ForgeSpawnEggItem(ModEntities.AZAVIL, 0xFFFFFF, 0xFFFFFF, new Item.Properties()));
     public static final RegistryObject<Item> AZAVIL_WAR_SPAWN_EGG = ITEMS.register("azavil_war_spawn_egg", () -> new net.minecraftforge.common.ForgeSpawnEggItem(ModEntities.AZAVIL_WAR, 0xFFFFFF, 0xFFFFFF, new Item.Properties()));
     public static final RegistryObject<Item> AZAVIL_MON_SPAWN_EGG = ITEMS.register("azavil_mon_spawn_egg", () -> new net.minecraftforge.common.ForgeSpawnEggItem(ModEntities.AZAVIL_MON, 0xFFFFFF, 0xFFFFFF, new Item.Properties()));

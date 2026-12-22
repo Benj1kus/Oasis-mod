@@ -1,0 +1,11 @@
+{
+  "vertex": "oasiso:queen_mist",
+  "fragment": "oasiso:queen_mist",
+  "blend": {"func": "add", "srcrgb": "srcalpha", "dstrgb": "1-srcalpha"},
+  "attributes": ["Position"],
+  "samplers": [],
+  "uniforms": [
+    {"name": "Tint", "type": "float", "count": 4, "values": [0.17255, 0.17255, 0.29020, 0.62]},
+    {"name": "Mist", "type": "float", "count": 3, "values": [0.0, 1.15, 0.0]}
+  ]
+}

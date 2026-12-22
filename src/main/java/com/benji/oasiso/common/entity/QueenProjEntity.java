@@ -19,6 +19,11 @@ import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.core.animation.*;
 import software.bernie.geckolib.util.GeckoLibUtil;
+import net.minecraftforge.event.entity.living.LivingHurtEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraft.tags.DamageTypeTags;
 
 public class QueenProjEntity extends PathfinderMob implements GeoEntity, GlowmaskEntity {
     private static final EntityDataAccessor<Boolean> ARC = SynchedEntityData.defineId(QueenProjEntity.class, EntityDataSerializers.BOOLEAN);
@@ -183,7 +188,7 @@ public class QueenProjEntity extends PathfinderMob implements GeoEntity, Glowmas
     private void blast(ServerLevel world, Vec3 at) {
         if (isRemoved()) return;
         Entity source = deflector == null ? queen : this;
-        DamageSource damage = deflector == null ? null : damageSources().explosion(this, deflector);
+        DamageSource damage = damageSources().explosion(this, deflector == null ? queen : deflector);
         Explosion blast = new Explosion(world, source, damage, null, at.x, at.y, at.z, 4F, false, Explosion.BlockInteraction.KEEP);
         discard();
         if (net.minecraftforge.event.ForgeEventFactory.onExplosionStart(world, blast)) return;
@@ -211,5 +216,22 @@ public class QueenProjEntity extends PathfinderMob implements GeoEntity, Glowmas
     @Override
     public AnimatableInstanceCache getAnimatableInstanceCache() {
         return cache;
+    }
+    @Mod.EventBusSubscriber(modid = Oasiso.MODID)
+    public static final class ExplosionLimiter {
+
+        private static final float MAX_DAMAGE = 16.0F;
+
+        @SubscribeEvent(priority = EventPriority.LOWEST)
+        public static void limitDamage(LivingHurtEvent event) {
+            if (!(event.getEntity() instanceof Player)) return;
+
+            DamageSource source = event.getSource();
+
+            if (!source.is(DamageTypeTags.IS_EXPLOSION)) return;
+            if (!(source.getDirectEntity() instanceof QueenProjEntity)) return;
+
+            event.setAmount(Math.min(event.getAmount(), MAX_DAMAGE));
+        }
     }
 }

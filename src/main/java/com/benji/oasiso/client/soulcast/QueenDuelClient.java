@@ -54,7 +54,13 @@ public final class QueenDuelClient {
         return t * t * (3 - 2 * t);
     }
 
+    private static final float SUCCESS_SHAKE = 1.0F;
+    private static final float FAILURE_SHAKE = 1.16F;
+    private static final float LOSS_HIT = 8F;
+    private static final float SHAKE_TICKS = 7F;
+
     private static final class View {
+        double impactAt = Double.NaN;
         final int token, queen;
         final long start;
         final float yaw;
@@ -119,6 +125,8 @@ public final class QueenDuelClient {
             v = new View(m, now);
             VIEWS.put(m.player(), v);
         }
+        if ((m.phase() == SUCCESS || m.phase() == FAILURE) && v == local() && Double.isNaN(v.impactAt))
+            v.impactAt = now + (double) mc.getFrameTime() - m.age() + (m.phase() == FAILURE ? LOSS_HIT : 0);
         v.phase = m.phase();
         v.since = now - m.age();
     }
@@ -276,6 +284,16 @@ public final class QueenDuelClient {
         Vec3 pos = e.getCamera().getPosition().lerp(view, blend);
         yaw = Mth.rotLerp(blend, e.getYaw(), yaw);
         pitch = Mth.lerp(blend, e.getPitch(), pitch);
+        if ((v.phase == SUCCESS || v.phase == FAILURE) && !Double.isNaN(v.impactAt)) {
+            double t = mc.level.getGameTime() + (double) partial - v.impactAt;
+            if (t >= 0 && t < SHAKE_TICKS) {
+                double fade = 1 - t / SHAKE_TICKS;
+                double strength = (v.phase == FAILURE ? FAILURE_SHAKE : SUCCESS_SHAKE) * fade * fade;
+                pitch -= (float) (6.2 * strength * Math.cos(t * 2.05));
+                yaw += (float) (3.4 * strength * Math.sin(t * 2.35 + .55));
+                roll += (float) (2.7 * strength * Math.cos(t * 1.74));
+            }
+        }
         var camera = (BondCameraAccess) (Object) e.getCamera();
         camera.oasiso$bondPosition(pos.x, pos.y, pos.z);
         camera.oasiso$bondRotation(yaw, pitch);
@@ -320,7 +338,7 @@ public final class QueenDuelClient {
                 g.fill(0, 0, w, yPad, 0xFF000000);
                 g.fill(0, h - yPad, w, h, 0xFF000000);
             }
-            if (v.phase == FAILURE) black = ease((v.age() - QueenDuel.LOSS_TICKS + 3) / 6);
+            if (v.phase == FAILURE) black = ease((v.age() - LOSS_HIT - 2) / 6F);
             if (v.prompt()) {
                 long ms = Util.getMillis() - v.pressed;
                 double kick = Math.max(0, 1 - ms / 160.);

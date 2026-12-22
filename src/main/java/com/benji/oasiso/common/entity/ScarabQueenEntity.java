@@ -31,7 +31,7 @@ import software.bernie.geckolib.util.GeckoLibUtil;
 public class ScarabQueenEntity extends Monster implements GeoEntity, GlowmaskEntity, MiniBossHealthBar, CutsceneActor {
     private static final int BACK = 13, CANNON = 14, FOG = 15, RETREAT = 16;
     private static final int SHOT = 3, CYCLE = 45;
-    public static final int MIST_DELAY = 60, FLASH_STEP = 10, WARNING = 16, FIRE_STEP = 7;
+    public static final int MIST_DELAY = 60, FLASH_STEP = 10, WARNING = 16, FIRE_STEP = 15;
     private static final double REST_DISTANCE = 6.5;
     private static final EntityDataAccessor<CompoundTag> MIST = SynchedEntityData.defineId(ScarabQueenEntity.class, EntityDataSerializers.COMPOUND_TAG);
     private int salvo, orbitSign;
@@ -42,7 +42,8 @@ public class ScarabQueenEntity extends Monster implements GeoEntity, GlowmaskEnt
     private static final int IDLE = 0, DASH = 1, LEFT = 2, RIGHT = 3, RADIUS = 4, STEP = 5;
     private static final int BLEND = 2, RADIUS_HIT = 13;
     private static final byte WAVE_EVENT = 71;
-    public static final double RANGE = 8.0;
+    public static final double RANGE = 12.0;
+    private static final double QTE_HIT_RANGE = 8.0;
     private static final double PUSH = 1.06, DASH_SPEED = .64;
     private static final EntityDataAccessor<Integer> ACTION = SynchedEntityData.defineId(ScarabQueenEntity.class, EntityDataSerializers.INT);
     private static final RawAnimation[] CLIPS = {RawAnimation.begin().thenLoop("idle"), RawAnimation.begin().thenLoop("walk"), RawAnimation.begin().thenPlay("attack_left"), RawAnimation.begin().thenPlay("attack_right"), RawAnimation.begin().thenPlay("radius_attack"), RawAnimation.begin().thenLoop("step_attack"), RawAnimation.begin().thenLoop("sleep"), RawAnimation.begin().thenPlayAndHold("intro"), RawAnimation.begin().thenPlayAndHold("radius_attack"), RawAnimation.begin().thenLoop("walk"), RawAnimation.begin().thenLoop("qte"), RawAnimation.begin().thenPlayAndHold("qte_complete"), RawAnimation.begin().thenPlayAndHold("qte_lose"), RawAnimation.begin().thenLoop("walk"), RawAnimation.begin().thenLoop("cannon"), RawAnimation.begin().thenLoop("walk"), RawAnimation.begin().thenLoop("walk")};
@@ -432,7 +433,6 @@ public class ScarabQueenEntity extends Monster implements GeoEntity, GlowmaskEnt
             setDeltaMovement(0, getDeltaMovement().y, 0);
             int frame = age - BLEND;
             if (frame >= 0 && frame % CYCLE == SHOT) {
-                // Baked cannon_shot pivot at 0.125 s, including main/hom/cannon/cannonpart.
                 Vec3 muzzle = position().add(new Vec3(-.000693, 6.329245, -.012930).yRot((180 - getYRot()) * Mth.DEG_TO_RAD));
                 QueenProjEntity.launch(this, muzzle, p, true);
             }
@@ -475,7 +475,7 @@ public class ScarabQueenEntity extends Monster implements GeoEntity, GlowmaskEnt
                 if (level().getEntity(victim) instanceof ServerPlayer p) turn(p.position().subtract(position()));
                 return;
             }
-            if (!(level().getEntity(victim) instanceof ServerPlayer p) || !canAttack(p) || distanceTo(p) > reach() + 1 || !hasLineOfSight(p) || !duel.launch(p)) {
+            if (!(level().getEntity(victim) instanceof ServerPlayer p) || !canAttack(p) || distanceToSqr(p) > QTE_HIT_RANGE * QTE_HIT_RANGE || !hasLineOfSight(p) || !duel.launch(p)) {
                 halt(15);
                 return;
             }

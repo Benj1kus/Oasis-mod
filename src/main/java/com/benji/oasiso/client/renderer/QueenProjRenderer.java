@@ -1,6 +1,9 @@
 package com.benji.oasiso.client.renderer;
 
 import com.benji.oasiso.client.layer.GlowmaskLayer;
+import com.benji.oasiso.client.queen.QueenFx;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.MultiBufferSource;
 import com.benji.oasiso.client.model.QueenProjModel;
 import com.benji.oasiso.common.entity.QueenProjEntity;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -12,6 +15,18 @@ public class QueenProjRenderer extends GeoEntityRenderer<QueenProjEntity> {
         super(renderManager, new QueenProjModel());
         this.shadowRadius = 0.1f;
         addRenderLayer(new GlowmaskLayer<>(this));
+    }
+
+    @Override
+    public void render(QueenProjEntity bug, float yaw, float partial, PoseStack pose, MultiBufferSource buffers, int light) {
+        if (!QueenFx.deferBeetle()) {
+            super.render(bug, yaw, partial, pose, buffers, light);
+            return;
+        }
+        PoseStack copy = new PoseStack();
+        copy.last().pose().set(pose.last().pose());
+        copy.last().normal().set(pose.last().normal());
+        QueenFx.queueBeetle(out -> super.render(bug, yaw, partial, copy, out, light));
     }
 
     @Override
