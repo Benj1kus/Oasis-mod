@@ -323,10 +323,19 @@ public class ClientModEvents {
                 SpearAttackRenderer::new
         );
 
-
         event.registerEntityRenderer(
                 ModEntities.APOLLYON.get(),
                 ApollyonRenderer::new
+        );
+
+        event.registerEntityRenderer(
+                ModEntities.SCARAB_QUEEN.get(),
+                ScarabQueenRenderer::new
+        );
+
+        event.registerEntityRenderer(
+                ModEntities.QUEEN_PROJ.get(),
+                QueenProjRenderer::new
         );
 
         event.registerEntityRenderer(

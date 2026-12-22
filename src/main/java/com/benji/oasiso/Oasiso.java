@@ -443,6 +443,8 @@ public class Oasiso {
 
         @SubscribeEvent
         public static void registerAttributes(EntityAttributeCreationEvent event) {
+            event.put(ModEntities.QUEEN_PROJ.get(), QueenProjEntity.createAttributes().build());
+            event.put(ModEntities.SCARAB_QUEEN.get(), ScarabQueenEntity.createAttributes().build());
             event.put(ModEntities.AZAVIL.get(), AzavilEntity.createAttributes().build());
             event.put(ModEntities.AZAVIL_WAR.get(), AzavilWarEntity.createAttributes().build());
             event.put(ModEntities.AZAVIL_MON.get(), AzavilMonEntity.createAttributes().build());

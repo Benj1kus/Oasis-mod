@@ -64,7 +64,8 @@ public final class CutsceneServer {
         for (ServerPlayer p : level.players()) {
             if (!p.isAlive() || p.isSpectator() || p.distanceToSqr(boss) > radius * radius || busy(p.getUUID()))
                 continue;
-            if (!seen.computeIfAbsent(p.getUUID(), k -> new HashSet<>()).add(id)) continue;
+            if (!(data.has("repeat") && data.get("repeat").getAsBoolean())
+                    && !seen.computeIfAbsent(p.getUUID(), k -> new HashSet<>()).add(id)) continue;
             session.viewers.put(p.getUUID(), new Viewer(p, p.position()));
         }
         if (session.viewers.isEmpty()) return;

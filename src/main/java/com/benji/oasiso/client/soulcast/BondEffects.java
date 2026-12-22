@@ -22,6 +22,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
+import net.minecraftforge.client.event.RenderGuiOverlayEvent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -44,12 +45,17 @@ public final class BondEffects {
     private BondEffects() {
     }
 
-    @Mod.EventBusSubscriber(modid = "oasiso", value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
-    public static final class Hud {
-        @SubscribeEvent
-        public static void register(RegisterGuiOverlaysEvent e) {
-            e.registerBelow(VanillaGuiOverlay.HOTBAR.id(), "bond_vignette", (gui, g, partial, width, height) -> overlay(g, partial, width, height));
-        }
+    @SubscribeEvent
+    public static void renderOverlay(RenderGuiOverlayEvent.Pre event) {
+        if (!event.getOverlay().id().equals(VanillaGuiOverlay.HOTBAR.id()))
+            return;
+
+        overlay(
+                event.getGuiGraphics(),
+                event.getPartialTick(),
+                event.getWindow().getGuiScaledWidth(),
+                event.getWindow().getGuiScaledHeight()
+        );
     }
 
     static float pulse(BondMove.Action a, float partial) {

@@ -1,106 +1,132 @@
 package com.benji.oasiso.client.soulcast;
 
-import com.benji.oasiso.client.model.SoulArmorModel;
-import com.benji.oasiso.client.model.BondArmorModel;
-import com.benji.oasiso.client.renderer.BondRibbons;
-import net.minecraft.client.Minecraft;
-import net.minecraft.world.entity.Entity;
-import com.benji.oasiso.common.item.BondArmorItem;
-import net.minecraft.resources.ResourceLocation;
-import com.benji.oasiso.common.item.SoulArmorItem;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Axis;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.Model;
+import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.entity.ItemRenderer;
-import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.entity.RenderLayerParent;
+import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EquipmentSlot;
-
+import net.minecraft.world.item.ItemStack;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.renderer.GeoRenderer;
+import software.bernie.geckolib.util.RenderUtils;
 
-final class SoulCastArmor {
-    private static final SoulArmorModel MODEL = new SoulArmorModel();
+/**
+ * Feed the animated player pose into Forge's normal armor pipeline.
+ */
+final class SoulCastArmor implements RenderLayerParent<AbstractClientPlayer, HumanoidModel<AbstractClientPlayer>> {
+    private static SoulCastArmor cached;
+    private final Object owner;
+    private final HumanoidModel<AbstractClientPlayer> rig;
+    private final HumanoidArmorLayer<AbstractClientPlayer, HumanoidModel<AbstractClientPlayer>,
+            HumanoidModel<AbstractClientPlayer>> layer;
+    private boolean hideHead;
 
-    private static final BondArmorModel BOND = new BondArmorModel();
-
-    private record Part(EquipmentSlot slot, String armor, String player) {
-    }
-
-    private static final Part[] PARTS = {new Part(EquipmentSlot.HEAD, "armorHead", "Head"), new Part(EquipmentSlot.CHEST, "armorBody", "Body"), new Part(EquipmentSlot.CHEST, "armorRightArm", "Right Arm"), new Part(EquipmentSlot.CHEST, "armorLeftArm", "Left Arm"), new Part(EquipmentSlot.LEGS, "armorRightLeg", "Right Leg"), new Part(EquipmentSlot.LEGS, "armorLeftLeg", "Left Leg"), new Part(EquipmentSlot.FEET, "armorRightBoot", "Right Leg"), new Part(EquipmentSlot.FEET, "armorLeftBoot", "Left Leg")};
-
-    static void draw(SoulPlayerVisual visual, GeoRenderer<SoulPlayerVisual> renderer, PoseStack pose, MultiBufferSource buffers, int light, boolean hideHead) {
-        for (Part part : PARTS) {
-            if (hideHead && part.slot == EquipmentSlot.HEAD) continue;
-            var stack = visual.player.getItemBySlot(part.slot);
-            GeoBone armorBone;
-            ResourceLocation texture;
-            if (stack.getItem() instanceof SoulArmorItem armor) {
-                MODEL.getBakedModel(MODEL.getModelResource(armor));
-                armorBone = MODEL.getBone(part.armor).orElse(null);
-                texture = MODEL.getTextureResource(armor);
-            } else if (part.slot == EquipmentSlot.HEAD && stack.getItem() instanceof BondArmorItem bond) {
-                BOND.getBakedModel(BOND.getModelResource(bond));
-                armorBone = BOND.getBone("armorHead").orElse(null);
-                texture = BOND.getTextureResource(bond);
-            } else continue;
-            GeoBone playerBone = renderer.getGeoModel().getBone(part.player).orElse(null);
-            if (armorBone == null || playerBone == null) continue;
-
-            var type = RenderType.armorCutoutNoCull(texture);
-            VertexConsumer buffer = ItemRenderer.getArmorFoilBuffer(buffers, type, false, stack.hasFoil());
-            pose.pushPose();
-            try {
-                SoulPlayerVisual.applyParents(pose, playerBone);
-                pose.translate((playerBone.getPivotX() - armorBone.getPivotX()) / 16F, (playerBone.getPivotY() - armorBone.getPivotY()) / 16F, (playerBone.getPivotZ() - armorBone.getPivotZ()) / 16F);
-                restParents(pose, armorBone.getParent());
-                drawRestBone(pose, armorBone, renderer, buffer, light,
-                        stack.getItem() instanceof BondArmorItem ? visual.player : null);
-            } finally {
-                pose.popPose();
+    private SoulCastArmor(Minecraft mc, Object owner) {
+        this.owner = owner;
+        var models = mc.getEntityModels();
+        rig = new HumanoidModel<>(models.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR));
+        HumanoidModel<AbstractClientPlayer> inner = new HumanoidModel<>(models.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR));
+        HumanoidModel<AbstractClientPlayer> outer = new HumanoidModel<>(models.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR));
+        layer = new HumanoidArmorLayer<>(this, inner, outer, mc.getModelManager()) {
+            @Override
+            protected Model getArmorModelHook(AbstractClientPlayer player, ItemStack stack, EquipmentSlot slot,
+                                              HumanoidModel<AbstractClientPlayer> original) {
+                if (hideHead && slot == EquipmentSlot.HEAD) {
+                    original.setAllVisible(false);
+                    return original;
+                }
+                return super.getArmorModelHook(player, stack, slot, original);
             }
-        }
+        };
     }
 
-    private static void restParents(PoseStack pose, GeoBone bone) {
-        if (bone == null) return;
-        restParents(pose, bone.getParent());
-        restTransform(pose, bone);
+    @Override
+    public HumanoidModel<AbstractClientPlayer> getModel() {
+        return rig;
     }
 
-    private static void drawRestBone(PoseStack pose, GeoBone bone, GeoRenderer<SoulPlayerVisual> renderer, VertexConsumer buffer, int light, Entity bondWearer) {
+    @Override
+    public ResourceLocation getTextureLocation(AbstractClientPlayer player) {
+        return player.getSkinTextureLocation();
+    }
+
+    static void draw(SoulPlayerVisual visual, GeoRenderer<SoulPlayerVisual> renderer, PoseStack pose,
+                     MultiBufferSource buffers, int light, boolean hideHead) {
+        var mc = Minecraft.getInstance();
+        var owner = mc.getEntityRenderDispatcher().getRenderer(visual.player);
+        if (cached == null || cached.owner != owner) cached = new SoulCastArmor(mc, owner);
+        cached.render(visual.player, renderer, pose, buffers, light, hideHead);
+    }
+
+    private void render(AbstractClientPlayer player, GeoRenderer<SoulPlayerVisual> renderer, PoseStack pose,
+                        MultiBufferSource buffers, int light, boolean firstPerson) {
+        hideHead = firstPerson;
+        rig.young = false;
+        rig.riding = player.isPassenger();
+        rig.crouching = player.isCrouching();
+        var model = renderer.getGeoModel();
+        bind(rig.head, model.getBone("Head").orElse(null));
+        rig.hat.copyFrom(rig.head);
+        bind(rig.body, model.getBone("Body").orElse(null));
+        bind(rig.rightArm, model.getBone("Right Arm").orElse(null));
+        bind(rig.leftArm, model.getBone("Left Arm").orElse(null));
+        bind(rig.rightLeg, model.getBone("Right Leg").orElse(null));
+        bind(rig.leftLeg, model.getBone("Left Leg").orElse(null));
+
+        var mc = Minecraft.getInstance();
+        var main = mc.renderBuffers().bufferSource();
+        boolean separate = buffers instanceof MultiBufferSource.BufferSource && buffers != main;
+        if (separate) ((MultiBufferSource.BufferSource) buffers).endBatch();
         pose.pushPose();
         try {
-            if (bondWearer != null)
-                BondRibbons.apply(pose, bone, bondWearer, Minecraft.getInstance().getFrameTime());
-            restTransform(pose, bone);
-            if (!Boolean.TRUE.equals(bone.shouldNeverRender())) {
-                for (var cube : bone.getCubes()) {
-                    pose.pushPose();
-                    try {
-                        renderer.renderCube(pose, cube, buffer, light, OverlayTexture.NO_OVERLAY, 1, 1, 1, 1);
-                    } finally {
-                        pose.popPose();
-                    }
-                }
-            }
-            for (GeoBone child : bone.getChildBones())
-                drawRestBone(pose, child, renderer, buffer, light, bondWearer);
+            model.getBone("player").ifPresent(root -> RenderUtils.prepMatrixForBone(pose, root));
+            pose.translate(0, 1.5, 0);
+            pose.scale(-1, -1, 1);
+            float partial = mc.getFrameTime();
+            layer.render(pose, separate ? main : buffers, light, player,
+                    player.walkAnimation.position(partial), player.walkAnimation.speed(partial),
+                    partial, player.tickCount + partial, player.yHeadRot - player.yBodyRot, player.getXRot());
+            if (separate) main.endBatch();
         } finally {
             pose.popPose();
+            hideHead = false;
         }
     }
 
-    private static void restTransform(PoseStack pose, GeoBone bone) {
-        var rest = bone.getInitialSnapshot();
-        pose.translate(-rest.getOffsetX() / 16F, rest.getOffsetY() / 16F, rest.getOffsetZ() / 16F);
-        pose.translate(bone.getPivotX() / 16F, bone.getPivotY() / 16F, bone.getPivotZ() / 16F);
-        pose.mulPose(Axis.ZP.rotation(rest.getRotZ()));
-        pose.mulPose(Axis.YP.rotation(rest.getRotY()));
-        pose.mulPose(Axis.XP.rotation(rest.getRotX()));
-        pose.scale(rest.getScaleX(), rest.getScaleY(), rest.getScaleZ());
-        pose.translate(-bone.getPivotX() / 16F, -bone.getPivotY() / 16F, -bone.getPivotZ() / 16F);
+    private static void relativePose(PoseStack pose, GeoBone bone) {
+        if (bone == null || "player".equals(bone.getName())) return;
+        relativePose(pose, bone.getParent());
+        RenderUtils.prepMatrixForBone(pose, bone);
+    }
+
+    private static void bind(ModelPart part, GeoBone bone) {
+        part.resetPose();
+        part.xScale = part.yScale = part.zScale = 1;
+        if (bone == null) return;
+
+        PoseStack chain = new PoseStack();
+        relativePose(chain, bone);
+        Matrix4f m = new Matrix4f().translation(0, 1.5F, 0).scale(-1, -1, 1)
+                .mul(chain.last().pose())
+                .translate(bone.getPivotX() / 16F, bone.getPivotY() / 16F, bone.getPivotZ() / 16F)
+                .scale(-1, -1, 1);
+        part.setPos(m.m30() * 16F, m.m31() * 16F, m.m32() * 16F);
+        Vector3f scale = m.getScale(new Vector3f());
+        part.xScale = scale.x;
+        part.yScale = scale.y;
+        part.zScale = scale.z;
+        if (Math.min(scale.x, Math.min(scale.y, scale.z)) < .0001F) return;
+        Vector3f r = m.getUnnormalizedRotation(new Quaternionf()).normalize().getEulerAnglesZYX(new Vector3f());
+        part.setRotation(r.x, r.y, r.z);
     }
 }

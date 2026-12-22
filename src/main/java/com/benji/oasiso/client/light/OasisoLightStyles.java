@@ -39,9 +39,13 @@ public final class OasisoLightStyles {
     private static final Map<ResourceLocation, Map<String, Style>> BONE_STYLES = new HashMap<>();
     private static final Map<EntityType<?>, Map<String, Style>> BONE_CACHE = new IdentityHashMap<>();
     public static final Style COWRIT_GLOW = new Style(0xFF954A, 0xFDFFA8, 2F, 2.0F, 2F, 0.15F, 0.22F, 0F);
+    public static final Style SCARAB_GLOW = new Style(0x13EDD7, 0x2996E3, 1F, 2.0F, 1F, 0.15F, 0.22F, 0F);
 
     static {
         registerBone("cowrit", "bott", COWRIT_GLOW);
+        registerBone("scarab_queen", "eyeball", SCARAB_GLOW);
+        registerBone("scarab_queen", "eyeball2", SCARAB_GLOW);
+
         // registering blocks:
         register("entropy_lantern", ENTROPY);
         register("apol_altar", ENTROPY);
@@ -86,7 +90,7 @@ public final class OasisoLightStyles {
     public record Style(int color, int accent, float radius, float strength, float fogRadius, float fogDensity,
                         float halo, float height) {
         public Style {
-            //LIMITS!!!! :c
+            //LIMITS!!!!
             if (!Float.isFinite(radius) || radius < 0.5F || radius > 8.0F || !Float.isFinite(strength) || strength < 0 || strength > 2 || !Float.isFinite(fogRadius) || fogRadius < 0 || fogRadius > radius || !Float.isFinite(fogDensity) || fogDensity < 0 || fogDensity > 0.6F || !Float.isFinite(halo) || halo < 0 || halo > 1 || !Float.isFinite(height) || height < -3 || height > 3)
                 throw new IllegalArgumentException("YOU STUPID IDIOT");
         }

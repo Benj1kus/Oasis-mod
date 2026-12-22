@@ -289,6 +289,8 @@
   "entity.oasiso.azavil": "Azavil",
   "entity.oasiso.azavil_war": "Azavil Warrior",
   "entity.oasiso.azavil_mon": "Azavil Connoisseur",
+  "entity.oasiso.scarab_queen": "Scarab Queen",
+  "entity.oasiso.queen_proj": "Scarab",
 
   "item.oasiso.enchanted_book_hammer": "Enchanted Book",
   "tooltip.oasiso.enchanted_book_hammer": "Sand Hand",

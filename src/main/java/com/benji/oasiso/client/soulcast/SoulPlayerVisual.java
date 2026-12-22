@@ -34,20 +34,28 @@ final class SoulPlayerVisual implements GeoAnimatable {
     private static final RawAnimation DASH = RawAnimation.begin().thenPlayAndHold("dash");
     private static final RawAnimation SLIDE = RawAnimation.begin().thenPlayAndHold("slide");
     final BondMove.Action move;
-    final boolean chill;
+    private static final RawAnimation LAY = RawAnimation.begin().thenPlayAndHold("scarab_lay");
+    final boolean chill, lay;
+    float recovery;
+
     boolean priming = true;
     boolean strikePlayed;
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
 
     SoulPlayerVisual(AbstractClientPlayer p, long start, float yaw, boolean chill) {
-        this(p, start, yaw, chill, null);
+        this(p, start, yaw, chill, null, false);
     }
 
     SoulPlayerVisual(AbstractClientPlayer p, BondMove.Action move) {
-        this(p, move.token, move.yaw, false, move);
+        this(p, move.token, move.yaw, false, move, false);
     }
 
-    private SoulPlayerVisual(AbstractClientPlayer p, long start, float yaw, boolean chill, BondMove.Action move) {
+    static SoulPlayerVisual fallen(AbstractClientPlayer p, long start, float yaw) {
+        return new SoulPlayerVisual(p, start, yaw, false, null, true);
+    }
+
+    private SoulPlayerVisual(AbstractClientPlayer p, long start, float yaw, boolean chill, BondMove.Action move, boolean lay) {
+        this.lay = lay;
         this.move = move;
         this.chill = chill;
         this.player = p;
@@ -64,6 +72,7 @@ final class SoulPlayerVisual implements GeoAnimatable {
     }
 
     float blend() {
+        if (lay) return 1F - recovery;
         if (move == null) return 1;
         float age = (float)age();
         float t = Mth.clamp(Math.min(age, move.duration - age) / (move.slide ? 4F : 2F), 0F, 1F);
@@ -71,6 +80,7 @@ final class SoulPlayerVisual implements GeoAnimatable {
     }
 
     private RawAnimation animation() {
+        if (lay) return LAY;
         if (move != null) return move.slide ? SLIDE : DASH;
         return chill ? CHILL : SUMMON;
     }
@@ -92,7 +102,7 @@ final class SoulPlayerVisual implements GeoAnimatable {
             }
         }.setCustomInstructionKeyframeHandler(event -> {
             var key = event.getKeyframeData();
-            if (move == null && !chill && !strikePlayed && !priming) {
+            if (!lay && move == null && !chill && !strikePlayed && !priming) {
                 for (String instruction : key.getInstructions().split(";")) {
                     if ("soul_summon".equals(instruction.trim())) {
                         strikePlayed = true;
@@ -125,7 +135,7 @@ final class SoulPlayerVisual implements GeoAnimatable {
     }
 
     void root(PoseStack pose) {
-        float angle = move == null ? yaw : Mth.rotLerp(blend(), player.yBodyRot, yaw);
+        float angle = move == null && !lay ? yaw : Mth.rotLerp(lay ? blend()*Mth.clamp((float)age()/4F,0,1) : blend(), player.yBodyRot, yaw);
         pose.mulPose(Axis.YP.rotationDegrees(180 - angle));
         pose.scale(.9375F, .9375F, .9375F);
     }
@@ -164,7 +174,7 @@ final class SoulPlayerVisual implements GeoAnimatable {
 
         @Override
         public void setCustomAnimations(SoulPlayerVisual a, long id, AnimationState<SoulPlayerVisual> state) {
-            if (a.move == null) return;
+            if (a.move == null && !a.lay) return;
             float f = a.blend();
             if (f >= 1) return;
             float frame = Minecraft.getInstance().getFrameTime();
