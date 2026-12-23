@@ -1,6 +1,8 @@
 package com.benji.oasiso.common.queen;
 
 import com.benji.oasiso.common.entity.ScarabQueenEntity;
+import com.benji.oasiso.ModSounds;
+import net.minecraft.sounds.SoundSource;
 import com.benji.oasiso.common.soulcast.SoulCast;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
@@ -21,6 +23,8 @@ public final class QueenDuel {
 
     public static final int PRESSES = 20, WINDOW = 100, CAMERA_IN = 8, CAMERA_OUT = 7;
     public static final int WIN_TICKS = 26, LOSS_TICKS = 19;
+    private static final int LOSS_SOUND_TICK = 10;
+    private boolean lossSoundPlayed;
     private static final double THROW_SPEED = 1.70;
     private static final Map<ServerPlayer, QueenDuel> PLAYERS = new IdentityHashMap<>();
     private static int serial;
@@ -70,6 +74,7 @@ public final class QueenDuel {
         target = p;
         token = ++serial;
         presses = 0;
+        lossSoundPlayed = false;
         airborne = !p.onGround();
         PLAYERS.put(p, this);
         p.stopUsingItem();
@@ -96,12 +101,15 @@ public final class QueenDuel {
         return target != null && !target.hasDisconnected() && target.isAlive() && !target.isSpectator() && !target.isCreative() && !target.isPassenger() && !target.isSleeping() && queen.isAlive() && queen.level() == target.level() && queen.distanceToSqr(target) < 32 * 32;
     }
 
-    // Only the sender of the current session may add a tap. No per-tick rate limit.
     static void press(ServerPlayer p, int token) {
         QueenDuel d = PLAYERS.get(p);
         if (d == null || token != d.token || d.phase != Phase.MASH || !d.valid()) return;
         int elapsed = d.age() - CAMERA_IN;
-        if (elapsed >= 0 && elapsed < WINDOW && d.presses < PRESSES) d.presses++;
+        if (elapsed < 0 || elapsed >= WINDOW || d.presses >= PRESSES) return;
+        boolean finalTap = ++d.presses == PRESSES;
+        var sound = d.queen.getRandom().nextBoolean() ? ModSounds.SCARABQ_QTE1 : ModSounds.SCARABQ_QTE2;
+        p.level().playSound(null, p.getX(), p.getY(), p.getZ(), sound.get(),
+                SoundSource.HOSTILE, finalTap ? 1.6F : .65F, finalTap ? 1.32F : 1F);
     }
 
     public Phase advance() {
@@ -132,6 +140,10 @@ public final class QueenDuel {
             }
             case SUCCESS, FAILURE -> {
                 boolean win = phase == Phase.SUCCESS;
+                if (!win && !lossSoundPlayed && t >= LOSS_SOUND_TICK) {
+                    lossSoundPlayed = true;
+                    queen.playSound(ModSounds.SCARABQ_DAMAGE2.get(), 1.5F, 1F);
+                }
                 if (t >= (win ? WIN_TICKS : LOSS_TICKS) + CAMERA_OUT) {
                     var p = target;
                     close();

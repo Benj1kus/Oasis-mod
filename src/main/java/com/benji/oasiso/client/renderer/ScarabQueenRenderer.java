@@ -22,6 +22,18 @@ public class ScarabQueenRenderer extends BoneLightEntityRenderer<ScarabQueenEnti
     }
 
     @Override
+    public float getDeathMaxRotation(ScarabQueenEntity queen) {
+        return 0F;
+    }
+
+    @Override
+    public int getPackedOverlay(ScarabQueenEntity queen, float u, float partialTick) {
+        if (queen.deathTime > 0 && queen.hurtTime <= 0)
+            return net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY;
+        return super.getPackedOverlay(queen, u, partialTick);
+    }
+
+    @Override
     public void renderRecursively(PoseStack pose, ScarabQueenEntity queen, GeoBone bone, RenderType type, MultiBufferSource buffers, VertexConsumer vertices, boolean reRender, float partial, int light, int overlay, float red, float green, float blue, float alpha) {
         if (!reRender && "camera".equals(bone.getName())) QueenDuelClient.capture(queen, bone);
         super.renderRecursively(pose, queen, bone, type, buffers, vertices, reRender, partial, light, overlay, red, green, blue, alpha);

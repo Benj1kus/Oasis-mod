@@ -232,6 +232,11 @@ public class ApollyonEntity extends Monster implements GeoEntity, GlowmaskEntity
         return start < 0 ? -1 : (float) (level().getGameTime() - start) + partial;
     }
 
+    @Override
+    public boolean removeWhenFarAway(double distanceToClosestPlayer) {
+        return false;
+    }
+
     public boolean isDrilling() {
         return isAlive() && !isRemoved() && getCombatMode() == 5;
     }

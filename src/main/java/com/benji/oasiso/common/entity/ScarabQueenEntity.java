@@ -1,10 +1,16 @@
 package com.benji.oasiso.common.entity;
 
+import com.benji.oasiso.ModSounds;
+import com.benji.oasiso.common.entity.ai.ScarabQueenDeathReward;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundSource;
 import com.benji.oasiso.Oasiso;
 import com.benji.oasiso.common.cutscene.CutsceneActor;
 import com.benji.oasiso.common.cutscene.CutsceneServer;
 import com.benji.oasiso.common.queen.QueenDuel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import com.benji.oasiso.common.queen.QueenSand;
@@ -20,6 +26,7 @@ import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
@@ -40,8 +47,12 @@ public class ScarabQueenEntity extends Monster implements GeoEntity, GlowmaskEnt
     private final QueenDuel duel = new QueenDuel(this);
     private boolean fallbackIntro;
     private static final int IDLE = 0, DASH = 1, LEFT = 2, RIGHT = 3, RADIUS = 4, STEP = 5;
+    private static final RawAnimation DEATH = RawAnimation.begin().thenPlayAndHold("death");
+    private static final int DEATH_TICKS = 65; // 3.25 seconds at 20 TPS
     private static final int BLEND = 2, RADIUS_HIT = 13;
-    private static final byte WAVE_EVENT = 71;
+    private static final byte WAVE_EVENT = 71, STOMP_EVENT = 72;
+    public static final int STEP_RADIUS = 16;
+    private static final int STOMP_INTERVAL = 5;
     public static final double RANGE = 12.0;
     private static final double QTE_HIT_RANGE = 8.0;
     private static final double PUSH = 1.06, DASH_SPEED = .64;
@@ -95,7 +106,7 @@ public class ScarabQueenEntity extends Monster implements GeoEntity, GlowmaskEnt
 
     @Override
     public boolean isPushable() {
-        return !asleep() && !intro() && !duel.active() && super.isPushable();
+        return isAlive() && !asleep() && !intro() && !duel.active() && super.isPushable();
     }
 
     @Override
@@ -105,6 +116,7 @@ public class ScarabQueenEntity extends Monster implements GeoEntity, GlowmaskEnt
 
     @Override
     public boolean hurt(DamageSource source, float amount) {
+        if (isDeadOrDying()) return false;
         if (source.is(DamageTypes.GENERIC_KILL) || source.is(DamageTypes.FELL_OUT_OF_WORLD))
             return super.hurt(source, amount);
         if (intro()) return false;
@@ -112,6 +124,7 @@ public class ScarabQueenEntity extends Monster implements GeoEntity, GlowmaskEnt
             return false;
         if (!asleep()) return super.hurt(source, amount);
         if (!level().isClientSide && source.getEntity() instanceof ServerPlayer p && !p.isSpectator()) {
+            playSound(ModSounds.SCARABQ_INTRO.get(), 1.65F, 1F);
             setNoAi(false);
             if (canAttack(p)) setTarget(p);
             CutsceneServer.begin(this, ResourceLocation.fromNamespaceAndPath(Oasiso.MODID, "scarab_queen"));
@@ -165,6 +178,16 @@ public class ScarabQueenEntity extends Monster implements GeoEntity, GlowmaskEnt
         if (isAlive()) yBodyRot = yHeadRot = getYRot();
     }
 
+    @Override
+    protected void tickDeath() {
+        deathTime++;
+        setDeltaMovement(0, getDeltaMovement().y, 0);
+        if (deathTime >= DEATH_TICKS + BLEND + 1 && !isRemoved() && level() instanceof ServerLevel server) {
+            ScarabQueenDeathReward.finish(server, this);
+            remove(RemovalReason.KILLED);
+        }
+    }
+
     private void halt(int rest) {
         if (entityData.get(ACTION) >= BACK) {
             planned = 0;
@@ -180,7 +203,7 @@ public class ScarabQueenEntity extends Monster implements GeoEntity, GlowmaskEnt
     }
 
     private double approachRange() {
-        return planned == STEP ? 16 : planned == RADIUS ? RANGE - .6 : reach();
+        return planned == STEP ? STEP_RADIUS : planned == RADIUS ? RANGE - .6 : reach();
     }
 
     private void rest(ServerPlayer target) {
@@ -387,6 +410,8 @@ public class ScarabQueenEntity extends Monster implements GeoEntity, GlowmaskEnt
             spot.putDouble("Z", at.z);
             data.put("Spot" + index, spot);
             entityData.set(MIST, data);
+            level().playSound(null, at.x, at.y, at.z, ModSounds.SCARABQ_FLARE.get(),
+                    SoundSource.HOSTILE, 1F, .82F + random.nextFloat() * .44F);
             return;
         }
     }
@@ -479,6 +504,7 @@ public class ScarabQueenEntity extends Monster implements GeoEntity, GlowmaskEnt
                 halt(15);
                 return;
             }
+            playSound(ModSounds.SCARABQ_RADIUS.get(), 1.45F, 1F);
         }
         switch (duel.advance()) {
             case FLIGHT -> {
@@ -505,12 +531,20 @@ public class ScarabQueenEntity extends Monster implements GeoEntity, GlowmaskEnt
         age++;
         setDeltaMovement(0, getDeltaMovement().y, 0);
         if (action == RADIUS && age == RADIUS_HIT) shockwave();
+        if (action == STEP && age > BLEND && (age - BLEND) % STOMP_INTERVAL == 0) {
+            playSound(ModSounds.SCARABQ_STEP.get(), 1.3F, 1.04F + random.nextFloat() * .14F);
+            level().broadcastEntityEvent(this, STOMP_EVENT);
+        }
+        if ((action == LEFT || action == RIGHT) && age == meleeImpact(action)) {
+            playSound(random.nextBoolean() ? ModSounds.SCARABQ_DAMAGE1.get() : ModSounds.SCARABQ_DAMAGE2.get(),
+                    1.15F, 1F);
+        }
         if (level().getEntity(victim) instanceof ServerPlayer p && canAttack(p)) {
             Vec3 d = flat(p.position().subtract(position()));
-            if (action == STEP && !caught && age < duration && distanceTo(p) <= 16 && hasLineOfSight(p))
+            if (action == STEP && !caught && age < duration && distanceTo(p) <= STEP_RADIUS && hasLineOfSight(p))
                 caught = QueenSand.catchPlayer(this, p);
             if (action == LEFT || action == RIGHT) {
-                int impact = BLEND + (action == LEFT ? 13 : 9);
+                int impact = meleeImpact(action);
                 if (age <= impact) turn(d);
                 if (age >= impact - 4 && age < impact && hasLineOfSight(p)) {
                     double gap = d.length() - getBbWidth() * .5 - .65;
@@ -523,7 +557,12 @@ public class ScarabQueenEntity extends Monster implements GeoEntity, GlowmaskEnt
         if (age >= duration) halt(15 + random.nextInt(15));
     }
 
+    private static int meleeImpact(int action) {
+        return BLEND + (action == LEFT ? 13 : 9);
+    }
+
     private void shockwave() {
+        playSound(ModSounds.SCARABQ_RADIUS.get(), 1.45F, 1F);
         level().broadcastEntityEvent(this, WAVE_EVENT);
         for (ServerPlayer p : level().getEntitiesOfClass(ServerPlayer.class, getBoundingBox().inflate(RANGE))) {
             if (!canAttack(p) || distanceToSqr(p) > RANGE * RANGE || QueenSand.held(p)) continue;
@@ -539,7 +578,10 @@ public class ScarabQueenEntity extends Monster implements GeoEntity, GlowmaskEnt
     @Override
     public void handleEntityEvent(byte id) {
         if (id == WAVE_EVENT) wave();
-        else super.handleEntityEvent(id);
+        else if (id == STOMP_EVENT) {
+            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
+                    com.benji.oasiso.client.queen.QueenGroundWave.stomp(this));
+        } else super.handleEntityEvent(id);
     }
 
     private void wave() {
@@ -551,21 +593,48 @@ public class ScarabQueenEntity extends Monster implements GeoEntity, GlowmaskEnt
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         var controller = new AnimationController<ScarabQueenEntity>(this, "controller", BLEND, state -> {
+            if (isDeadOrDying()) return state.setAndContinue(DEATH);
             int action = entityData.get(ACTION);
             if (action == INTRO && level().getGameTime() < entityData.get(INTRO_AT)) action = SLEEP;
             return state.setAndContinue(CLIPS[action]);
         });
-        controller.setAnimationSpeedHandler(q -> switch (q.entityData.get(ACTION)) {
+        controller.setAnimationSpeedHandler(q -> q.isDeadOrDying() ? 1.0 : switch (q.entityData.get(ACTION)) {
             case DASH, BACK, RETREAT -> 2.3;
             case FOG -> 3.0;
             default -> 1.0;
         });
         controller.setCustomInstructionKeyframeHandler(e -> {
             String key = e.getKeyframeData().getInstructions();
-            if (entityData.get(ACTION) == RADIUS && key.contains("radius_attack_key")) wave();
+            if (isAlive() && entityData.get(ACTION) == RADIUS && key.contains("radius_attack_key")) wave();
         });
         controllers.add(controller);
     }
+
+    @Override
+    protected SoundEvent getAmbientSound() {
+        if (isDeadOrDying()) return null;
+
+        SoundEvent[] sounds = {ModSounds.SCARABQ_IDLE1.get(), ModSounds.SCARABQ_IDLE2.get(), ModSounds.SCARABQ_IDLE3.get()};
+
+        return sounds[this.random.nextInt(sounds.length)];
+    }
+
+    @Override
+    protected SoundEvent getHurtSound(DamageSource damageSourceIn) {
+        return ModSounds.SCARABQ_HURT.get();
+    }
+
+    @Override
+    protected SoundEvent getDeathSound() {
+        return ModSounds.SCARABQ_DEATH.get();
+    }
+
+    @Override
+    protected void playStepSound(BlockPos pos, BlockState blockIn) {
+        if (isAlive() && entityData.get(ACTION) != STEP)
+            this.playSound(ModSounds.SCARABQ_STEP.get(), 1.0F, 1.0F);
+    }
+
 
     @Override
     public boolean showMiniBossHealthBar() {

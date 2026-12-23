@@ -1,6 +1,7 @@
 package com.benji.oasiso.common.entity;
 
 import com.benji.oasiso.Oasiso;
+import com.benji.oasiso.ModSounds;
 import com.benji.oasiso.common.queen.QueenBurst;
 import com.benji.oasiso.registry.ModEntities;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
@@ -88,7 +89,7 @@ public class QueenProjEntity extends PathfinderMob implements GeoEntity, Glowmas
         world.addFreshEntity(shot);
         if (arc) {
             QueenBurst.impact(world, origin, velocity, 0);
-            world.playSound(null, origin.x, origin.y, origin.z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 1.65F, 1.52F + world.random.nextFloat() * .22F);
+            world.playSound(null, origin.x, origin.y, origin.z, ModSounds.SCARABQ_SHOT.get(), SoundSource.HOSTILE, 1.65F, .96F + world.random.nextFloat() * .08F);
         }
     }
 

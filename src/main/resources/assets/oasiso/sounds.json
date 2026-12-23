@@ -99,6 +99,29 @@
   "azavil_step": { "sounds": [ "oasiso:azavil_step" ] },
   "azavil_hurt": { "sounds": [ "oasiso:azavil_hurt" ] },
 
+  "scarabq_idle1": { "sounds": [ "oasiso:scarabq_idle1" ] },
+  "scarabq_idle2": { "sounds": [ "oasiso:scarabq_idle2" ] },
+  "scarabq_idle3": { "sounds": [ "oasiso:scarabq_idle3" ] },
+  "scarabq_hurt": { "sounds": [ "oasiso:scarabq_hurt" ] },
+  "scarabq_death": { "sounds": [ "oasiso:scarabq_death" ] },
+  "scarabq_step": { "sounds": [ "oasiso:scarabq_step" ] },
+  "scarabq_qte1": { "sounds": [ "oasiso:scarabq_qte1" ] },
+  "scarabq_qte2": { "sounds": [ "oasiso:scarabq_qte2" ] },
+  "scarabq_damage1": { "sounds": [ "oasiso:scarabq_damage1" ] },
+  "scarabq_damage2": { "sounds": [ "oasiso:scarabq_damage2" ] },
+  "scarabq_flare": { "sounds": [ "oasiso:scarabq_flare" ] },
+  "scarabq_intro": { "sounds": [ "oasiso:scarabq_intro" ] },
+  "scarabq_shot": { "sounds": [ "oasiso:scarabq_shot" ] },
+  "scarabq_radius": { "sounds": [ "oasiso:scarabq_radius" ] },
+  "scarabq_theme": {
+    "sounds": [
+      {
+        "name": "oasiso:scarabq_theme",
+        "stream": true
+      }
+    ]
+  },
+
   "azavil_war_idle1": { "sounds": [ "oasiso:azavil_war_idle1" ] },
   "azavil_war_idle2": { "sounds": [ "oasiso:azavil_war_idle2" ] },
   "azavil_war_death": { "sounds": [ "oasiso:azavil_war_death" ] },

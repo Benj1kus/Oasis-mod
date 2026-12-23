@@ -124,6 +124,22 @@ public class ModSounds {
     public static final RegistryObject<SoundEvent> SCIENCE_HURT = registerSoundEvent("science_hurt");
     public static final RegistryObject<SoundEvent> SCIENCE_DEATH = registerSoundEvent("science_death");
 
+    public static final RegistryObject<SoundEvent> SCARABQ_IDLE1 = registerSoundEvent("scarabq_idle1");
+    public static final RegistryObject<SoundEvent> SCARABQ_IDLE2 = registerSoundEvent("scarabq_idle2");
+    public static final RegistryObject<SoundEvent> SCARABQ_IDLE3 = registerSoundEvent("scarabq_idle3");
+    public static final RegistryObject<SoundEvent> SCARABQ_HURT = registerSoundEvent("scarabq_hurt");
+    public static final RegistryObject<SoundEvent> SCARABQ_DEATH = registerSoundEvent("scarabq_death");
+    public static final RegistryObject<SoundEvent> SCARABQ_STEP = registerSoundEvent("scarabq_step");
+    public static final RegistryObject<SoundEvent> SCARABQ_QTE1 = registerSoundEvent("scarabq_qte1");
+    public static final RegistryObject<SoundEvent> SCARABQ_QTE2 = registerSoundEvent("scarabq_qte2");
+    public static final RegistryObject<SoundEvent> SCARABQ_DAMAGE1 = registerSoundEvent("scarabq_damage1");
+    public static final RegistryObject<SoundEvent> SCARABQ_DAMAGE2 = registerSoundEvent("scarabq_damage2");
+    public static final RegistryObject<SoundEvent> SCARABQ_FLARE = registerSoundEvent("scarabq_flare");
+    public static final RegistryObject<SoundEvent> SCARABQ_INTRO = registerSoundEvent("scarabq_intro");
+    public static final RegistryObject<SoundEvent> SCARABQ_SHOT = registerSoundEvent("scarabq_shot");
+    public static final RegistryObject<SoundEvent> SCARABQ_RADIUS = registerSoundEvent("scarabq_radius");
+    public static final RegistryObject<SoundEvent> SCARABQ_THEME = registerSoundEvent("scarabq_theme");
+
     public static final RegistryObject<SoundEvent> SOUL_IDLE1 = registerSoundEvent("soul_idle1");
     public static final RegistryObject<SoundEvent> SOUL_IDLE2 = registerSoundEvent("soul_idle2");
     public static final RegistryObject<SoundEvent> SOUL_IDLE3 = registerSoundEvent("soul_idle3");
