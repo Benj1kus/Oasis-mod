@@ -44,9 +44,12 @@ public class BetelProjEntity extends PathfinderMob implements GeoEntity, Glowmas
     private static final EntityDataAccessor<Float> PITCH = SynchedEntityData.defineId(BetelProjEntity.class, EntityDataSerializers.FLOAT);
     private BetelEntity owner;
     private ServerPlayer target;
-    private Vec3 direction = Vec3.ZERO, axis, side, up, source, lastTip, push;
-    private int sign, flyTime, reflected;
-    private double flightDistance;
+    private Vec3 direction = Vec3.ZERO, axis, side, source, lastTip, push;
+    private static final int RISE_TICKS = 12;
+    private static final int SPIRAL_TICKS = 20;
+    private static final int DIVE_START = RISE_TICKS + SPIRAL_TICKS;
+    private int reflected;
+    private double lift;
     private float oldYaw, oldPitch;
     private Vec3 correction = Vec3.ZERO;
     private int steps;
@@ -85,6 +88,10 @@ public class BetelProjEntity extends PathfinderMob implements GeoEntity, Glowmas
     }
 
     public boolean holds(Player p) {
+        return !fading() && wasCaught(p);
+    }
+
+    public boolean wasCaught(Player p) {
         return entityData.get(HELD) == p.getId();
     }
 
@@ -107,15 +114,28 @@ public class BetelProjEntity extends PathfinderMob implements GeoEntity, Glowmas
     void launch(BetelEntity boss, ServerPlayer player, Vec3 origin, Vec3 aim, int handedness) {
         owner = boss;
         target = player;
-        sign = handedness;
         source = lastTip = origin;
-        axis = aim;
-        side = new Vec3(aim.z, 0, -aim.x).normalize();
-        if (side.lengthSqr() < .1) side = new Vec3(1, 0, 0);
-        up = axis.cross(side).normalize();
-        flightDistance = origin.distanceTo(player.getBoundingBox().getCenter());
-        flyTime = Mth.clamp((int) Math.ceil(flightDistance / .94), 12, 33);
-        place(origin, aim);
+        axis = aim.multiply(1, 0, 1).normalize();
+        if (axis.lengthSqr() < .1) axis = Vec3.directionFromRotation(0, boss.getYRot());
+        side = new Vec3(axis.z, 0, -axis.x).scale(-handedness);
+        lift = 5 + random.nextInt(4);
+        BlockHitResult roof = level().clip(new ClipContext(origin, origin.add(0, lift + .5, 0),
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+        if (roof.getType() == HitResult.Type.BLOCK)
+            lift = Math.max(0, roof.getLocation().y - origin.y - .5);
+        place(origin, windupTip(1).subtract(origin).normalize());
+    }
+
+    private Vec3 windupTip(int tick) {
+        if (tick <= RISE_TICKS) {
+            double f = tick / (double) RISE_TICKS;
+            return source.add(0, lift * f * (2 - f), 0).add(axis.scale(1.5 * f * f));
+        }
+        double f = (tick - RISE_TICKS) / (double) SPIRAL_TICKS;
+        double angle = 2 * Math.PI * f;
+        return source.add(0, lift, 0)
+                .add(axis.scale(1.5 + 2.5 * f + 1.35 * Math.sin(angle)))
+                .add(side.scale(1.35 * (1 - Math.cos(angle))));
     }
 
     private void place(Vec3 tip, Vec3 dir) {
@@ -134,7 +154,6 @@ public class BetelProjEntity extends PathfinderMob implements GeoEntity, Glowmas
 
     void fade() {
         if (fading()) return;
-        entityData.set(HELD, -1);
         entityData.set(FADING, level().getGameTime());
         setDeltaMovement(Vec3.ZERO);
     }
@@ -191,20 +210,13 @@ public class BetelProjEntity extends PathfinderMob implements GeoEntity, Glowmas
             place(target.getBoundingBox().getCenter().subtract(push.scale(.34)), push);
             return;
         }
-        if (tickCount > flyTime + 17) {
-            fade();
-            return;
-        }
         Vec3 center = target.getBoundingBox().getCenter();
-        double f = Math.min(1, tickCount / (double) flyTime);
         Vec3 next;
-        if (f < .72) {
-            double angle = sign * f * Math.PI * 3.4;
-            double radius = 1.65 * Math.sin(Math.PI * f) * Mth.clamp((.83 - f) / .28, 0, 1);
-            next = source.add(axis.scale(flightDistance * f)).add(side.scale(radius * Math.cos(angle))).add(up.scale(radius * Math.sin(angle) * .73));
+        if (tickCount <= DIVE_START) {
+            next = windupTip(tickCount);
         } else {
             Vec3 aim = center.subtract(lastTip);
-            double turn = Mth.clamp((f - .7) * 4 + .34, .34, 1);
+            double turn = Math.min(1, .2 + .1 * (tickCount - DIVE_START));
             Vec3 guided = direction.lerp(aim.normalize(), turn).normalize();
             next = lastTip.add(guided.scale(Math.min(1.33, aim.length())));
         }
@@ -212,6 +224,10 @@ public class BetelProjEntity extends PathfinderMob implements GeoEntity, Glowmas
         Vec3 dir = delta.lengthSqr() < 1e-6 ? direction : delta.normalize();
         if (blocked(lastTip, next)) {
             fade();
+            return;
+        }
+        if (tickCount <= DIVE_START) {
+            place(next, dir);
             return;
         }
         AABB hit = target.getBoundingBox().inflate(.4);

@@ -3,6 +3,9 @@ package com.benji.oasiso.client.renderer;
 import com.benji.oasiso.client.ketel.PairGlow;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.Minecraft;
+import software.bernie.geckolib.cache.object.BakedGeoModel;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
@@ -25,10 +28,25 @@ public class BetelProjRenderer extends GeoEntityRenderer<BetelProjEntity> {
         return true;
     }
 
+    private static boolean ghost(BetelProjEntity hand) {
+        Minecraft mc = Minecraft.getInstance();
+        return mc.player != null && mc.getCameraEntity() == mc.player
+                && mc.options.getCameraType().isFirstPerson() && hand.wasCaught(mc.player);
+    }
+
+    @Override
+    public void applyRenderLayers(PoseStack pose, BetelProjEntity hand, BakedGeoModel model,
+                                  RenderType type, MultiBufferSource buffers, VertexConsumer buffer,
+                                  float partial, int light, int overlay) {
+        if (!ghost(hand))
+            super.applyRenderLayers(pose, hand, model, type, buffers, buffer, partial, light, overlay);
+    }
+
     @Override public Color getRenderColor(BetelProjEntity e,float partial,int light) {
-        return Color.ofRGBA(1F,1F,1F,e.visibility(partial));
+        return Color.ofRGBA(1F,1F,1F,e.visibility(partial) * (ghost(e) ? .32F : 1F));
     }
     @Override public RenderType getRenderType(BetelProjEntity e,ResourceLocation texture,MultiBufferSource buffers,float partial) {
+        if (ghost(e)) return BetelGhost.layer(texture);
         return e.visibility(partial)<1 ? RenderType.entityTranslucent(texture) : super.getRenderType(e,texture,buffers,partial);
     }
 

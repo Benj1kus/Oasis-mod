@@ -42,6 +42,22 @@
   "springv": { "sounds": [ "oasiso:springv" ] },
   "beast": { "sounds": [ "oasiso:beast" ] },
 
+  "bros_idle1": { "sounds": [ "oasiso:bros_idle1" ] },
+  "bros_idle2": { "sounds": [ "oasiso:bros_idle2" ] },
+  "bros_idle3": { "sounds": [ "oasiso:bros_idle3" ] },
+  "bros_dead": { "sounds": [ "oasiso:bros_dead" ] },
+  "betel_swing1": { "sounds": [ "oasiso:betel_swing1" ] },
+  "betel_swing2": { "sounds": [ "oasiso:betel_swing2" ] },
+  "betel_dash": { "sounds": [ "oasiso:betel_dash" ] },
+  "betel_tel": { "sounds": [ "oasiso:betel_tel" ] },
+  "ketel_swing1": { "sounds": [ "oasiso:ketel_swing1" ] },
+  "ketel_swing2": { "sounds": [ "oasiso:ketel_swing2" ] },
+  "ketel_impact1": { "sounds": [ "oasiso:ketel_impact1" ] },
+  "ketel_impact2": { "sounds": [ "oasiso:ketel_impact2" ] },
+  "ketel_step": { "sounds": [ "oasiso:ketel_step" ] },
+  "ketel_jump": { "sounds": [ "oasiso:ketel_jump" ] },
+
+
   "entropy1": { "sounds": [ "oasiso:entropy1" ] },
   "entropy2": { "sounds": [ "oasiso:entropy2" ] },
   "entropy3": { "sounds": [ "oasiso:entropy3" ] },

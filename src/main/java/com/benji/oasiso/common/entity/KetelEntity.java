@@ -1,12 +1,15 @@
 package com.benji.oasiso.common.entity;
 
+import com.benji.oasiso.ModSounds;
 import com.benji.oasiso.Oasiso;
 import com.benji.oasiso.common.ketel.KetelImpact;
 import com.benji.oasiso.common.ketel.KetelGuard;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.syncher.*;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
@@ -20,6 +23,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.*;
 import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.core.animation.AnimatableManager;
@@ -142,6 +146,9 @@ public class KetelEntity extends BrotherBoss implements MiniBossHealthBar, com.b
         Vec3 old = position();
         move(MoverType.SELF, heading.scale(.94));
         double moved = position().subtract(old).horizontalDistance();
+        if (t % 4 == 0 && moved > .05 && onGround()) {
+            playSound(ModSounds.KETEL_STEP.get(), 1.35F, .95F + random.nextFloat() * .1F);
+        }
         boolean wall = horizontalCollision || moved < .08;
         remaining -= moved;
         if (!dragging(p) && getBoundingBox().expandTowards(heading.scale(.58)).inflate(.12).intersects(p.getBoundingBox()) && hasLineOfSight(p))
@@ -163,45 +170,55 @@ public class KetelEntity extends BrotherBoss implements MiniBossHealthBar, com.b
         } else if (wall || remaining <= 0 || t > 60) miss();
     }
 
-    private static final EntityDataAccessor<String> SCENE=SynchedEntityData.defineId(KetelEntity.class,EntityDataSerializers.STRING);
-    private static final EntityDataAccessor<Long> INTRO_START=SynchedEntityData.defineId(KetelEntity.class,EntityDataSerializers.LONG);
-    private static final ResourceLocation INTRO_ID=ResourceLocation.fromNamespaceAndPath(Oasiso.MODID,"ketel");
+    private static final EntityDataAccessor<String> SCENE = SynchedEntityData.defineId(KetelEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Long> INTRO_START = SynchedEntityData.defineId(KetelEntity.class, EntityDataSerializers.LONG);
+    private static final ResourceLocation INTRO_ID = ResourceLocation.fromNamespaceAndPath(Oasiso.MODID, "ketel");
     private boolean introDone;
     private boolean betelPending;
     private int retryPartnerAt;
-    private static final int BETEL_SPAWN_TICK=55;
+    private static final int BETEL_SPAWN_TICK = 55;
 
     private void spawnPartner(ServerLevel world) {
         if (!needsBrother()) {
-            betelPending=false;
+            betelPending = false;
             return;
         }
-        BetelEntity betel=com.benji.oasiso.registry.ModEntities.BETEL.get().create(world);
-        if (betel!=null && betel.prepareBehind(this,getYRot()) && addBrother(world,betel))
-            betelPending=false;
+        BetelEntity betel = com.benji.oasiso.registry.ModEntities.BETEL.get().create(world);
+        if (betel != null && betel.prepareBehind(this, getYRot()) && addBrother(world, betel)) betelPending = false;
     }
-    public boolean inCutscene() { return !entityData.get(SCENE).isEmpty(); }
-    @Override public void setCutscene(String animation,long start) {
-        entityData.set(SCENE,animation);
-        entityData.set(INTRO_START,start);
-        lockedYaw=getYRot();
-        yHeadRot=yBodyRot=lockedYaw;
+
+    public boolean inCutscene() {
+        return !entityData.get(SCENE).isEmpty();
     }
-    @Override public void endCutscene() {
-        entityData.set(SCENE,"");
-        entityData.set(INTRO_START,0L);
-        retryPartnerAt=0;
-        rest=15;
+
+    @Override
+    public void setCutscene(String animation, long start) {
+        entityData.set(SCENE, animation);
+        entityData.set(INTRO_START, start);
+        lockedYaw = getYRot();
+        yHeadRot = yBodyRot = lockedYaw;
     }
-    @Override public void addAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
+
+    @Override
+    public void endCutscene() {
+        entityData.set(SCENE, "");
+        entityData.set(INTRO_START, 0L);
+        retryPartnerAt = 0;
+        rest = 15;
+    }
+
+    @Override
+    public void addAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
         super.addAdditionalSaveData(tag);
-        tag.putBoolean("KetelIntroDone",introDone);
-        tag.putBoolean("BetelPending",betelPending);
+        tag.putBoolean("KetelIntroDone", introDone);
+        tag.putBoolean("BetelPending", betelPending);
     }
-    @Override public void readAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
+
+    @Override
+    public void readAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
         super.readAdditionalSaveData(tag);
-        introDone=tag.getBoolean("KetelIntroDone");
-        betelPending=tag.getBoolean("BetelPending");
+        introDone = tag.getBoolean("KetelIntroDone");
+        betelPending = tag.getBoolean("BetelPending");
     }
 
     public KetelEntity(EntityType<? extends Mob> type, Level level) {
@@ -215,8 +232,8 @@ public class KetelEntity extends BrotherBoss implements MiniBossHealthBar, com.b
     @Override
     protected void defineSynchedData() {
         super.defineSynchedData();
-        entityData.define(SCENE,"");
-        entityData.define(INTRO_START,0L);
+        entityData.define(SCENE, "");
+        entityData.define(INTRO_START, 0L);
         entityData.define(ACTION, READY);
         entityData.define(SINGLE, false);
         entityData.define(DRAG, -1);
@@ -262,7 +279,7 @@ public class KetelEntity extends BrotherBoss implements MiniBossHealthBar, com.b
     protected void customServerAiStep() {
         super.customServerAiStep();
         if (inCutscene()) return;
-        if (leapCooldown > 0) leapCooldown=Math.max(0,leapCooldown-cooldownStep());
+        if (leapCooldown > 0) leapCooldown = Math.max(0, leapCooldown - cooldownStep());
         int action = entityData.get(ACTION);
         if (conductor != null && !conductor.conducting(this)) conductor = null;
         if (action == RAM || action == BOIL || (action == READY && rageTarget != null)) {
@@ -284,7 +301,7 @@ public class KetelEntity extends BrotherBoss implements MiniBossHealthBar, com.b
             start(DODGE, getTarget());
             return;
         }
-        if (rest > 0) rest=Math.max(0,rest-cooldownStep());
+        if (rest > 0) rest = Math.max(0, rest - cooldownStep());
         if (!(getTarget() instanceof ServerPlayer p) || !canAttack(p)) {
             getNavigation().stop();
             return;
@@ -304,7 +321,7 @@ public class KetelEntity extends BrotherBoss implements MiniBossHealthBar, com.b
                     return;
                 }
             }
-            if (distance <= 9 && tickCount % (flameOutline()?6:12) == 0 && random.nextInt(4) == 0) {
+            if (distance <= 9 && tickCount % (flameOutline() ? 6 : 12) == 0 && random.nextInt(4) == 0) {
                 start(HEAVY, p);
                 return;
             }
@@ -332,12 +349,18 @@ public class KetelEntity extends BrotherBoss implements MiniBossHealthBar, com.b
         yHeadRot = yBodyRot = lockedYaw;
         setSpeed(0);
         if (!jumpingArc) setDeltaMovement(0, getDeltaMovement().y, 0);
-        if (action == JUMP && frame == JUMP_START && p != null) beginLeap(p);
+        if (action == JUMP && frame == JUMP_START && p != null) {
+            playSound(ModSounds.KETEL_JUMP.get(), 1.5F, 1.0F);
+            beginLeap(p);
+        }
         if (frame == hit) {
             if (action == HEAVY || action == JUMP) {
                 if (action == HEAVY || (from != null && onGround())) slam(action == JUMP);
-            } else if ((action == SWING || action == ONE) && p != null && distanceTo(p) <= REACH && hasLineOfSight(p)) {
-                doHurtTarget(p);
+            } else if (action == SWING || action == ONE) {
+                playSound(random.nextBoolean() ? ModSounds.KETEL_SWING1.get() : ModSounds.KETEL_SWING2.get(), 1.4F, .95F + random.nextFloat() * .1F);
+                if (p != null && distanceTo(p) <= REACH && hasLineOfSight(p)) {
+                    doHurtTarget(p);
+                }
             }
         }
         if (frame >= LENGTH[action]) {
@@ -392,17 +415,15 @@ public class KetelEntity extends BrotherBoss implements MiniBossHealthBar, com.b
     @Override
     public void tick() {
         if (!level().isClientSide && isAlive() && !introDone && !isNoAi()) {
-            if (level().players().stream().anyMatch(p->p.isAlive() && !p.isSpectator() && distanceToSqr(p)<=32*32)) {
-                introDone=true;
-                betelPending=true;
-                com.benji.oasiso.common.cutscene.CutsceneServer.begin(this,INTRO_ID);
+            if (level().players().stream().anyMatch(p -> p.isAlive() && !p.isSpectator() && distanceToSqr(p) <= 32 * 32)) {
+                introDone = true;
+                betelPending = true;
+                com.benji.oasiso.common.cutscene.CutsceneServer.begin(this, INTRO_ID);
             }
         }
-        if (betelPending && isAlive() && level() instanceof ServerLevel world
-                && (!inCutscene() || world.getGameTime()-entityData.get(INTRO_START)>=BETEL_SPAWN_TICK)
-                && tickCount>=retryPartnerAt) {
+        if (betelPending && isAlive() && level() instanceof ServerLevel world && (!inCutscene() || world.getGameTime() - entityData.get(INTRO_START) >= BETEL_SPAWN_TICK) && tickCount >= retryPartnerAt) {
             spawnPartner(world);
-            retryPartnerAt=tickCount+20;
+            retryPartnerAt = tickCount + 20;
         }
         if (jumpingArc && (!isAlive() || isNoAi())) jumpingArc = false;
         super.tick();
@@ -423,7 +444,7 @@ public class KetelEntity extends BrotherBoss implements MiniBossHealthBar, com.b
         Vec3 blade = position().add(new Vec3(-.139, 0, 3.971).yRot(-lockedYaw * Mth.DEG_TO_RAD));
         Vec3 floor = groundAt(blade, 2.5, 4);
         if (floor == null) floor = position();
-        playSound(SoundEvents.GENERIC_EXPLODE, jump ? 1.05F : 1.45F, jump ? .88F : .68F);
+        playSound(jump ? ModSounds.KETEL_IMPACT1.get() : ModSounds.KETEL_IMPACT2.get(), 1.8F, 1.0F);
         for (ServerPlayer p : world.players()) {
             if (p.distanceToSqr(this) > 64 * 64) continue;
             boolean lifted = canAttack(p) && p.isAlive() && distanceToSqr(p) <= radius * radius && hasLineOfSight(p);
@@ -468,7 +489,7 @@ public class KetelEntity extends BrotherBoss implements MiniBossHealthBar, com.b
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         var controller = new AnimationController<KetelEntity>(this, "controller", BLEND, state -> {
             if (inCutscene()) {
-                if (level().getGameTime()<entityData.get(INTRO_START)) return state.setAndContinue(IDLE);
+                if (level().getGameTime() < entityData.get(INTRO_START)) return state.setAndContinue(IDLE);
                 return state.setAndContinue(RawAnimation.begin().thenPlayAndHold(entityData.get(SCENE)));
             }
             int a = entityData.get(ACTION);
@@ -497,6 +518,30 @@ public class KetelEntity extends BrotherBoss implements MiniBossHealthBar, com.b
     @Override
     public ResourceLocation getGlowmaskTexture() {
         return ResourceLocation.fromNamespaceAndPath(Oasiso.MODID, "textures/entity/emissive/ketel_emissive.png");
+    }
+
+    @Override
+    protected SoundEvent getAmbientSound() {
+
+        SoundEvent[] sounds = {ModSounds.BROS_IDLE1.get(), ModSounds.BROS_IDLE2.get(), ModSounds.BROS_IDLE3.get()};
+
+        return sounds[this.random.nextInt(sounds.length)];
+    }
+
+    @Override
+    protected SoundEvent getHurtSound(DamageSource damageSourceIn) {
+        return ModSounds.TITANA_HIT.get();
+    }
+
+    @Override
+    protected SoundEvent getDeathSound() {
+        return ModSounds.BROS_DEAD.get();
+    }
+
+    @Override
+    protected void playStepSound(BlockPos pos, BlockState blockIn) {
+        if (ramming()) return;
+        this.playSound(ModSounds.KETEL_STEP.get(), 1.0F, 1.0F);
     }
 
     @Override

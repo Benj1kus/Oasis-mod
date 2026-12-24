@@ -23,6 +23,7 @@ import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.*;
 import net.minecraft.world.level.Level;
 import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
@@ -118,6 +119,9 @@ public class BetelEntity extends BrotherBoss implements MiniBossHealthBar {
         age = 0;
         entityData.set(START, level().getGameTime());
         entityData.set(ACTION, action);
+        if (action == WARP) {
+            playSound(ModSounds.BETEL_TEL.get(), 1.4F, .95F + random.nextFloat() * .1F);
+        }
     }
 
     private void finish(int wait) {
@@ -273,6 +277,7 @@ public class BetelEntity extends BrotherBoss implements MiniBossHealthBar {
             if (t >= 35) finish(32);
         } else if (action == DASH) {
             if (t == DASH_START) {
+                playSound(ModSounds.BETEL_DASH.get(), 1.5F, 1.0F);
                 Vec3 flat = victim.position().subtract(position()).multiply(1, 0, 1);
                 dashStep = flat.normalize().scale(Math.max(0, flat.length() - 1.8) / (DASH_HIT - DASH_START));
             }
@@ -290,6 +295,7 @@ public class BetelEntity extends BrotherBoss implements MiniBossHealthBar {
     }
 
     private void strike(double reach, double power) {
+        playSound(random.nextBoolean() ? ModSounds.BETEL_SWING1.get() : ModSounds.BETEL_SWING2.get(), 1.4F, .95F + random.nextFloat() * .1F);
         if (distanceTo(victim) > reach || !hasLineOfSight(victim)) return;
         Vec3 d = victim.position().subtract(position()).multiply(1, 0, 1).normalize();
         if (doHurtTarget(victim)) {
@@ -379,6 +385,25 @@ public class BetelEntity extends BrotherBoss implements MiniBossHealthBar {
         });
         controllers.add(controller);
     }
+
+    @Override
+    protected SoundEvent getAmbientSound() {
+
+        SoundEvent[] sounds = {ModSounds.BROS_IDLE1.get(), ModSounds.BROS_IDLE2.get(), ModSounds.BROS_IDLE3.get()};
+
+        return sounds[this.random.nextInt(sounds.length)];
+    }
+
+    @Override
+    protected SoundEvent getHurtSound(DamageSource damageSourceIn) {
+        return ModSounds.TITANA_HIT.get();
+    }
+
+    @Override
+    protected SoundEvent getDeathSound() {
+        return ModSounds.BROS_DEAD.get();
+    }
+
 
     @Override
     public ResourceLocation getGlowmaskTexture() {

@@ -198,6 +198,21 @@ public class ModSounds {
     public static final RegistryObject<SoundEvent> APOL_DRILL = registerSoundEvent("apol_drill");
     public static final RegistryObject<SoundEvent> APOL_BEAM = registerSoundEvent("apol_beam");
 
+    public static final RegistryObject<SoundEvent> BROS_IDLE1 = registerSoundEvent("bros_idle1");
+    public static final RegistryObject<SoundEvent> BROS_IDLE2 = registerSoundEvent("bros_idle2");
+    public static final RegistryObject<SoundEvent> BROS_IDLE3 = registerSoundEvent("bros_idle3");
+    public static final RegistryObject<SoundEvent> BROS_DEAD = registerSoundEvent("bros_dead");
+    public static final RegistryObject<SoundEvent> BETEL_SWING1 = registerSoundEvent("betel_swing1");
+    public static final RegistryObject<SoundEvent> BETEL_SWING2 = registerSoundEvent("betel_swing2");
+    public static final RegistryObject<SoundEvent> BETEL_DASH = registerSoundEvent("betel_dash");
+    public static final RegistryObject<SoundEvent> BETEL_TEL = registerSoundEvent("betel_tel");
+    public static final RegistryObject<SoundEvent> KETEL_SWING1 = registerSoundEvent("ketel_swing1");
+    public static final RegistryObject<SoundEvent> KETEL_SWING2 = registerSoundEvent("ketel_swing2");
+    public static final RegistryObject<SoundEvent> KETEL_IMPACT1 = registerSoundEvent("ketel_impact1");
+    public static final RegistryObject<SoundEvent> KETEL_IMPACT2 = registerSoundEvent("ketel_impact2");
+    public static final RegistryObject<SoundEvent> KETEL_STEP = registerSoundEvent("ketel_step");
+    public static final RegistryObject<SoundEvent> KETEL_JUMP = registerSoundEvent("ketel_jump");
+
     public static final RegistryObject<SoundEvent> EWORM_IDLE1 = registerSoundEvent("eworm_idle1");
     public static final RegistryObject<SoundEvent> EWORM_IDLE2 = registerSoundEvent("eworm_idle2");
     public static final RegistryObject<SoundEvent> EWORM_IDLE3 = registerSoundEvent("eworm_idle3");
