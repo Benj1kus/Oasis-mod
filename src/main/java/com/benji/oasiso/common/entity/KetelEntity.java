@@ -226,7 +226,7 @@ public class KetelEntity extends BrotherBoss implements MiniBossHealthBar, com.b
     }
 
     public static AttributeSupplier.Builder createAttributes() {
-        return Mob.createMobAttributes().add(Attributes.MAX_HEALTH, 800).add(Attributes.MOVEMENT_SPEED, .22).add(Attributes.KNOCKBACK_RESISTANCE, 1).add(Attributes.ATTACK_DAMAGE, 20).add(Attributes.FOLLOW_RANGE, 30);
+        return Mob.createMobAttributes().add(Attributes.MAX_HEALTH, 500).add(Attributes.MOVEMENT_SPEED, .22).add(Attributes.KNOCKBACK_RESISTANCE, 1).add(Attributes.ATTACK_DAMAGE, 20).add(Attributes.FOLLOW_RANGE, 30);
     }
 
     @Override
