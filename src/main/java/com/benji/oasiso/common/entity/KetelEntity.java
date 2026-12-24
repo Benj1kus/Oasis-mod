@@ -49,6 +49,121 @@ public class KetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
     private double arcHeight;
     private float lockedYaw;
 
+    private static final int BOIL = 6, RAM = 7, BOIL_TIME = 71, MAX_RUNS = 3;
+    private static final RawAnimation ANGER = RawAnimation.begin().thenLoop("anger");
+    private static final RawAnimation RUN = RawAnimation.begin().thenLoop("run");
+    private static final EntityDataAccessor<Integer> DRAG = SynchedEntityData.defineId(KetelEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> BURST = SynchedEntityData.defineId(KetelEntity.class, EntityDataSerializers.INT);
+    private ServerPlayer rageTarget;
+    private BetelEntity conductor;
+    private Vec3 heading = Vec3.ZERO;
+    private int tries, dragAge;
+    private double remaining;
+
+    public boolean boiling() {
+        return entityData.get(ACTION) == BOIL;
+    }
+
+    public boolean ramming() {
+        return entityData.get(ACTION) == RAM;
+    }
+
+    public boolean dragging(Player p) {
+        return entityData.get(DRAG) == p.getId();
+    }
+
+    public int steamPulse() {
+        return entityData.get(BURST);
+    }
+
+    public boolean furious() {
+        return rageTarget != null || boiling() || ramming();
+    }
+
+    boolean reserveDance(BetelEntity betel) {
+        if (furious() || (conductor != null && conductor.conducting(this))) return false;
+        conductor = betel;
+        return true;
+    }
+
+    void enrage(BetelEntity betel, ServerPlayer player) {
+        if (conductor != betel || !isAlive() || level() != player.level() || isNoAi()) return;
+        conductor = null;
+        rageTarget = player;
+        tries = 0;
+        pendingDodge = false;
+        if (entityData.get(ACTION) == READY) start(BOIL, player);
+    }
+
+    private void vapor(boolean finale) {
+        int serial = Math.abs(steamPulse()) + 1;
+        entityData.set(BURST, finale ? -serial : serial);
+        playSound(SoundEvents.FIRE_EXTINGUISH, finale ? 2.6F : 1.05F, finale ? .58F : .9F + random.nextFloat() * .18F);
+    }
+
+    private void stopRage(boolean burst) {
+        if (burst) vapor(true);
+        entityData.set(DRAG, -1);
+        entityData.set(ACTION, READY);
+        pendingDodge = false;
+        rageTarget = null;
+        rest = 25;
+        setDeltaMovement(0, getDeltaMovement().y, 0);
+    }
+
+    private void miss() {
+        if (tries >= MAX_RUNS) stopRage(true);
+        else start(BOIL, rageTarget);
+    }
+
+    private void rageTick() {
+        ServerPlayer p = rageTarget;
+        if (p == null || p.level() != level() || p.isRemoved() || !p.isAlive() || !canAttack(p)) {
+            stopRage(ramming());
+            return;
+        }
+        if (!boiling() && !ramming()) start(BOIL, p);
+        setSpeed(0);
+        getNavigation().stop();
+        setDeltaMovement(0, getDeltaMovement().y, 0);
+        int t = ++age - BLEND;
+        if (boiling()) {
+            face(p);
+            if (t >= 7 && (t - 7) % 14 == 0 && t <= 63) vapor(false);
+            if (t >= BOIL_TIME) {
+                start(RAM, p);
+                heading = Vec3.directionFromRotation(0, lockedYaw);
+                remaining = p.position().subtract(position()).horizontalDistance() + 2.2;
+                tries++;
+                dragAge = 0;
+            }
+            return;
+        }
+        if (t < 0) return;
+        Vec3 old = position();
+        move(MoverType.SELF, heading.scale(.94));
+        double moved = position().subtract(old).horizontalDistance();
+        boolean wall = horizontalCollision || moved < .08;
+        remaining -= moved;
+        if (!dragging(p) && getBoundingBox().expandTowards(heading.scale(.58)).inflate(.12).intersects(p.getBoundingBox()) && hasLineOfSight(p))
+            entityData.set(DRAG, p.getId());
+        if (dragging(p)) {
+            Vec3 front = position().add(heading.scale(1.48));
+            Vec3 step = front.subtract(p.position()).multiply(1, 0, 1);
+            if (step.lengthSqr() > 9 || Math.abs(p.getY() - getY()) > 4) {
+                stopRage(true);
+                return;
+            }
+            boolean stuck = PairMotion.push(p, step);
+            if (dragAge++ % 10 == 0) {
+                p.hurt(damageSources().mobAttack(this), 2F);
+                p.setDeltaMovement(Vec3.ZERO);
+                p.hurtMarked = true;
+            }
+            if (wall || (stuck && step.lengthSqr() > .04) || dragAge >= 120 || !p.isAlive()) stopRage(true);
+        } else if (wall || remaining <= 0 || t > 60) miss();
+    }
+
     public KetelEntity(EntityType<? extends Mob> type, Level level) {
         super((EntityType<? extends PathfinderMob>) type, level);
     }
@@ -62,6 +177,8 @@ public class KetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
         super.defineSynchedData();
         entityData.define(ACTION, READY);
         entityData.define(SINGLE, false);
+        entityData.define(DRAG, -1);
+        entityData.define(BURST, 0);
     }
 
     @Override
@@ -104,6 +221,17 @@ public class KetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
         super.customServerAiStep();
         if (leapCooldown > 0) leapCooldown--;
         int action = entityData.get(ACTION);
+        if (conductor != null && !conductor.conducting(this)) conductor = null;
+        if (action == RAM || action == BOIL || (action == READY && rageTarget != null)) {
+            rageTick();
+            return;
+        }
+        if (action == READY && conductor != null) {
+            getNavigation().stop();
+            setSpeed(0);
+            if (getTarget() != null) face(getTarget());
+            return;
+        }
         if (action != READY) {
             advance(action);
             return;
@@ -215,7 +343,7 @@ public class KetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
             }
             return;
         }
-        super.travel(input);
+        super.travel(ramming() || boiling() ? Vec3.ZERO : input);
     }
 
     @Override
@@ -261,6 +389,7 @@ public class KetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
             lastRing = tickCount;
         }
         int action = entityData.get(ACTION);
+        if (furious()) return;
         if (action == READY) start(DODGE, getTarget());
         else if (action != DODGE) pendingDodge = true;
     }
@@ -282,6 +411,8 @@ public class KetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         var controller = new AnimationController<KetelEntity>(this, "controller", BLEND, state -> {
             int a = entityData.get(ACTION);
+            if (a == BOIL) return state.setAndContinue(ANGER);
+            if (a == RAM) return state.setAndContinue(RUN);
             if (a != READY) return state.setAndContinue(CLIPS[a]);
             if (!state.isMoving() && getDeltaMovement().horizontalDistanceSqr() < .0004)
                 return state.setAndContinue(IDLE);

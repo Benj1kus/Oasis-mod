@@ -84,9 +84,11 @@ public final class KetelFx {
         if (tick != fx.smoke && !mc.isPaused()) {
             fx.smoke = tick;
             for (int i = 0; i < PIPES.length; i++) {
-                if ((tick + k.getId() + i * 4) % 16 != 0) continue;
+                int interval = k.boiling() ? 4 : 16;
+                if ((tick + k.getId() + i * (interval / 4)) % interval != 0) continue;
                 Vec3 p = pivot(e, pose, origin, PIPES[i]);
-                if (p != null) k.level().addParticle(ParticleTypes.CAMPFIRE_COSY_SMOKE, p.x, p.y, p.z, 0, .055, 0);
+                if (p != null)
+                    k.level().addParticle(ParticleTypes.CAMPFIRE_COSY_SMOKE, p.x, p.y, p.z, 0, k.boiling() ? .16 : .055, 0);
             }
         }
         while (!fx.edges.isEmpty() && now - fx.edges.getFirst().time > LIFE) fx.edges.removeFirst();
