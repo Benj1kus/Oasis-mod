@@ -1,16 +1,26 @@
 package com.benji.oasiso.common.entity;
 
 import com.benji.oasiso.Oasiso;
+import com.benji.oasiso.common.ketel.KetelImpact;
+import com.benji.oasiso.common.ketel.KetelGuard;
+import net.minecraft.network.syncher.*;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
-import net.minecraft.world.entity.ai.goal.PanicGoal;
-import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.*;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.core.animation.AnimatableManager;
@@ -18,10 +28,268 @@ import software.bernie.geckolib.core.animation.AnimationController;
 import software.bernie.geckolib.core.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
-public class KetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEntity, MiniBossHealthBar  {
+public class KetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEntity, MiniBossHealthBar {
+    private static final int READY = 0, SWING = 1, ONE = 2, HEAVY = 3, JUMP = 4, DODGE = 5;
+    private static final int BLEND = 3;
+    private static final double REACH = 5, HEAVY_RADIUS = 10, JUMP_RADIUS = 5;
+    private static final float SLAM_DAMAGE = 15F;
+    private static final int ONE_HAND_PERCENT = 35;
+    private static final int ATTACK_DMG = 15, ONEHAND = 24, HEAVY_HIT = 16, JUMP_START = 9, JUMP_HIT = 36;
+    private static final int[] LENGTH = {0, 26, 50, 30, 50, 15};
+    private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("idle");
+    private static final RawAnimation WALK = RawAnimation.begin().thenLoop("walk");
+    private static final RawAnimation SINGLE_WALK = RawAnimation.begin().thenLoop("walk_onehand");
+    private static final RawAnimation[] CLIPS = {IDLE, RawAnimation.begin().thenPlayAndHold("attack"), RawAnimation.begin().thenPlayAndHold("attack_onehand"), RawAnimation.begin().thenPlayAndHold("attack_heavy"), RawAnimation.begin().thenPlayAndHold("attack_jump"), RawAnimation.begin().thenPlayAndHold("dodge")};
+    private static final EntityDataAccessor<Integer> ACTION = SynchedEntityData.defineId(KetelEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> SINGLE = SynchedEntityData.defineId(KetelEntity.class, EntityDataSerializers.BOOLEAN);
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
+    private int age, rest, stanceTicks, leapCooldown, victim, lastRing = -100;
+    private boolean pendingDodge, jumpingArc;
+    private Vec3 from, to;
+    private double arcHeight;
+    private float lockedYaw;
+
     public KetelEntity(EntityType<? extends Mob> type, Level level) {
         super((EntityType<? extends PathfinderMob>) type, level);
+    }
+
+    public static AttributeSupplier.Builder createAttributes() {
+        return Mob.createMobAttributes().add(Attributes.MAX_HEALTH, 800).add(Attributes.MOVEMENT_SPEED, .22).add(Attributes.KNOCKBACK_RESISTANCE, 1).add(Attributes.ATTACK_DAMAGE, 20).add(Attributes.FOLLOW_RANGE, 30);
+    }
+
+    @Override
+    protected void defineSynchedData() {
+        super.defineSynchedData();
+        entityData.define(ACTION, READY);
+        entityData.define(SINGLE, false);
+    }
+
+    @Override
+    protected void registerGoals() {
+        goalSelector.addGoal(0, new FloatGoal(this));
+        targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, true));
+    }
+
+    public boolean swinging() {
+        int a = entityData.get(ACTION);
+        return a >= SWING && a <= JUMP && isAlive();
+    }
+
+    private void face(Entity target) {
+        Vec3 dir = target.position().subtract(position());
+        if (dir.horizontalDistanceSqr() > .001) lockedYaw = (float) Math.toDegrees(Math.atan2(-dir.x, dir.z));
+        setYRot(lockedYaw);
+        yBodyRot = yHeadRot = lockedYaw;
+    }
+
+    private void start(int action, LivingEntity target) {
+        getNavigation().stop();
+        setSpeed(0);
+        setDeltaMovement(0, getDeltaMovement().y, 0);
+        lockedYaw = getYRot();
+        if (target != null) face(target);
+        victim = target == null ? -1 : target.getId();
+        from = to = null;
+        age = 0;
+        entityData.set(ACTION, action);
+    }
+
+    private void chooseStance() {
+        entityData.set(SINGLE, random.nextInt(100) < ONE_HAND_PERCENT);
+        stanceTicks = 60 + random.nextInt(41);
+    }
+
+    @Override
+    protected void customServerAiStep() {
+        super.customServerAiStep();
+        if (leapCooldown > 0) leapCooldown--;
+        int action = entityData.get(ACTION);
+        if (action != READY) {
+            advance(action);
+            return;
+        }
+        if (pendingDodge) {
+            pendingDodge = false;
+            start(DODGE, getTarget());
+            return;
+        }
+        if (rest > 0) rest--;
+        if (!(getTarget() instanceof ServerPlayer p) || !canAttack(p)) {
+            getNavigation().stop();
+            return;
+        }
+        if (--stanceTicks <= 0) chooseStance();
+        double distance = distanceTo(p);
+        boolean visible = hasLineOfSight(p);
+        if (visible && onGround() && rest == 0) {
+            if (distance <= REACH) {
+                start(random.nextInt(4) == 0 ? HEAVY : entityData.get(SINGLE) ? ONE : SWING, p);
+                return;
+            }
+            if (distance >= 7 && distance <= 22 && leapCooldown == 0 && Math.abs(p.getY() - getY()) < 5) {
+                leapCooldown = 125;
+                if (random.nextFloat() < .72F) {
+                    start(JUMP, p);
+                    return;
+                }
+            }
+            if (distance <= 9 && tickCount % 12 == 0 && random.nextInt(4) == 0) {
+                start(HEAVY, p);
+                return;
+            }
+        }
+        if (distance > 4.2 || !visible) {
+            if (tickCount % 8 == 0 || getNavigation().isDone()) getNavigation().moveTo(p, 1.0);
+            getLookControl().setLookAt(p, 25, 25);
+        } else {
+            getNavigation().stop();
+            face(p);
+        }
+    }
+
+    private void advance(int action) {
+        int frame = ++age - BLEND;
+        ServerPlayer p = level().getEntity(victim) instanceof ServerPlayer sp && sp.isAlive() && canAttack(sp) ? sp : null;
+        int hit = switch (action) {
+            case ONE -> ONEHAND;
+            case HEAVY -> HEAVY_HIT;
+            case JUMP -> JUMP_HIT;
+            default -> ATTACK_DMG;
+        };
+        if (p != null && frame <= (action == JUMP ? JUMP_START : hit - 4)) face(p);
+        setYRot(lockedYaw);
+        yHeadRot = yBodyRot = lockedYaw;
+        setSpeed(0);
+        if (!jumpingArc) setDeltaMovement(0, getDeltaMovement().y, 0);
+        if (action == JUMP && frame == JUMP_START && p != null) beginLeap(p);
+        if (frame == hit) {
+            if (action == HEAVY || action == JUMP) {
+                if (action == HEAVY || (from != null && onGround())) slam(action == JUMP);
+            } else if ((action == SWING || action == ONE) && p != null && distanceTo(p) <= REACH && hasLineOfSight(p)) {
+                doHurtTarget(p);
+            }
+        }
+        if (frame >= LENGTH[action]) {
+            jumpingArc = false;
+            entityData.set(ACTION, READY);
+            if (action != DODGE) {
+                rest = 14 + random.nextInt(15);
+                chooseStance();
+            }
+        }
+    }
+
+    private void beginLeap(ServerPlayer p) {
+        from = position();
+        Vec3 flat = p.position().subtract(from).multiply(1, 0, 1);
+        Vec3 aim = from.add(flat.normalize().scale(Math.max(0, flat.length() - 3.65)));
+        Vec3 ground = groundAt(new Vec3(aim.x, p.getY(), aim.z), 2, 6);
+        to = ground == null ? new Vec3(aim.x, from.y, aim.z) : ground;
+        arcHeight = Mth.clamp(3 + flat.length() * .13, 3.5, 5.7);
+        jumpingArc = true;
+        fallDistance = 0;
+    }
+
+    private Vec3 groundAt(Vec3 at, double above, double below) {
+        BlockHitResult result = level().clip(new ClipContext(at.add(0, above, 0), at.add(0, -below, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+        return result.getType() == HitResult.Type.BLOCK ? result.getLocation() : null;
+    }
+
+    @Override
+    public void travel(Vec3 input) {
+        if (!level().isClientSide && jumpingArc && isAlive() && !isNoAi()) {
+            int i = age - BLEND - JUMP_START;
+            int span = JUMP_HIT - JUMP_START;
+            double t = Mth.clamp((i + 1) / (double) span, 0, 1);
+            Vec3 goal = from.lerp(to, t).add(0, 4 * arcHeight * t * (1 - t), 0);
+            Vec3 step = goal.subtract(position());
+            double speed = Math.min(1, .85 / Math.max(.001, step.horizontalDistance()));
+            double dy = Mth.clamp(step.y, -1.35, 1.15);
+            if (i + 1 >= span) dy = Math.min(dy - .12, -.12);
+            setDeltaMovement(step.x * speed, dy, step.z * speed);
+            move(MoverType.SELF, getDeltaMovement());
+            fallDistance = 0;
+            if (i + 1 >= span) {
+                jumpingArc = false;
+                setDeltaMovement(Vec3.ZERO);
+            }
+            return;
+        }
+        super.travel(input);
+    }
+
+    @Override
+    public void tick() {
+        if (jumpingArc && (!isAlive() || isNoAi())) jumpingArc = false;
+        super.tick();
+        if (!level().isClientSide && entityData.get(ACTION) != READY) {
+            setYRot(lockedYaw);
+            yHeadRot = yBodyRot = lockedYaw;
+        }
+    }
+
+    @Override
+    public boolean causeFallDamage(float distance, float multiplier, DamageSource source) {
+        return jumpingArc ? false : super.causeFallDamage(distance, multiplier, source);
+    }
+
+    private void slam(boolean jump) {
+        if (!(level() instanceof ServerLevel world)) return;
+        double radius = jump ? JUMP_RADIUS : HEAVY_RADIUS;
+        Vec3 blade = position().add(new Vec3(-.139, 0, 3.971).yRot(-lockedYaw * Mth.DEG_TO_RAD));
+        Vec3 floor = groundAt(blade, 2.5, 4);
+        if (floor == null) floor = position();
+        playSound(SoundEvents.GENERIC_EXPLODE, jump ? 1.05F : 1.45F, jump ? .88F : .68F);
+        for (ServerPlayer p : world.players()) {
+            if (p.distanceToSqr(this) > 64 * 64) continue;
+            boolean lifted = canAttack(p) && p.isAlive() && distanceToSqr(p) <= radius * radius && hasLineOfSight(p);
+            if (lifted) {
+                p.hurt(damageSources().mobAttack(this), SLAM_DAMAGE);
+                if (p.isAlive()) {
+                    p.setDeltaMovement(0, jump ? .685 : .91, 0);
+                    p.fallDistance = 0;
+                    p.hurtMarked = true;
+                }
+            }
+            KetelImpact.send(p, floor, jump, lifted);
+        }
+    }
+
+    public void parry() {
+        if (tickCount - lastRing >= 3) {
+            playSound(SoundEvents.ANVIL_LAND, .56F, 1.65F);
+            lastRing = tickCount;
+        }
+        int action = entityData.get(ACTION);
+        if (action == READY) start(DODGE, getTarget());
+        else if (action != DODGE) pendingDodge = true;
+    }
+
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        Entity direct = source.getDirectEntity();
+        if (direct instanceof Projectile || direct instanceof QueenProjEntity || direct instanceof OsirisSplitEntity || source.is(DamageTypeTags.IS_PROJECTILE)) {
+            if (!level().isClientSide && isAlive()) {
+                if (direct != null && !(direct instanceof LivingEntity)) KetelGuard.reflect(this, direct);
+                else parry();
+            }
+            return false;
+        }
+        return super.hurt(source, amount);
+    }
+
+    @Override
+    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
+        var controller = new AnimationController<KetelEntity>(this, "controller", BLEND, state -> {
+            int a = entityData.get(ACTION);
+            if (a != READY) return state.setAndContinue(CLIPS[a]);
+            if (!state.isMoving() && getDeltaMovement().horizontalDistanceSqr() < .0004)
+                return state.setAndContinue(IDLE);
+            return state.setAndContinue(entityData.get(SINGLE) ? SINGLE_WALK : WALK);
+        });
+        controller.setCustomInstructionKeyframeHandler(event -> {
+        });
+        controllers.add(controller);
     }
 
     @Override
@@ -29,48 +297,18 @@ public class KetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
         return isAlive();
     }
 
-    private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("idle");
-    private static final RawAnimation WALK = RawAnimation.begin().thenLoop("walk");
-    private static final int BLEND = 3;
-
-    public static AttributeSupplier.Builder createAttributes() {
-        return Mob.createMobAttributes()
-                .add(Attributes.MAX_HEALTH, 800.0D)
-                .add(Attributes.MOVEMENT_SPEED, 0.22D)
-                .add(Attributes.KNOCKBACK_RESISTANCE, 1.0D)
-                .add(Attributes.ATTACK_DAMAGE, 20.0D)
-                .add(Attributes.FOLLOW_RANGE, 30.0D);
-    }
-
-    @Override
-    protected void registerGoals() {
-        this.goalSelector.addGoal(0, new FloatGoal(this));
-        this.goalSelector.addGoal(2, new PanicGoal(this, 1.4D));
-        this.goalSelector.addGoal(3, new WaterAvoidingRandomStrollGoal(this, 0.8D));
-    }
-
-    @Override
-    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "controller", BLEND,
-                event -> event.setAndContinue(event.isMoving() ? WALK : IDLE)));
-    }
-
     @Override
     public boolean removeWhenFarAway(double distance) {
         return false;
     }
 
-
     @Override
     public ResourceLocation getGlowmaskTexture() {
-        return ResourceLocation.fromNamespaceAndPath(
-                Oasiso.MODID,
-                "textures/entity/emissive/ketel_emissive.png"
-        );
+        return ResourceLocation.fromNamespaceAndPath(Oasiso.MODID, "textures/entity/emissive/ketel_emissive.png");
     }
 
     @Override
     public AnimatableInstanceCache getAnimatableInstanceCache() {
-        return this.cache;
+        return cache;
     }
 }

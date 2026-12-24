@@ -48,7 +48,7 @@ public class ScarabQueenEntity extends Monster implements GeoEntity, GlowmaskEnt
     private boolean fallbackIntro;
     private static final int IDLE = 0, DASH = 1, LEFT = 2, RIGHT = 3, RADIUS = 4, STEP = 5;
     private static final RawAnimation DEATH = RawAnimation.begin().thenPlayAndHold("death");
-    private static final int DEATH_TICKS = 65; // 3.25 seconds at 20 TPS
+    private static final int DEATH_TICKS = 65;
     private static final int BLEND = 2, RADIUS_HIT = 13;
     private static final byte WAVE_EVENT = 71, STOMP_EVENT = 72;
     public static final int STEP_RADIUS = 16;
