@@ -43,7 +43,7 @@ public class BetelProjRenderer extends GeoEntityRenderer<BetelProjEntity> {
     }
 
     @Override public Color getRenderColor(BetelProjEntity e,float partial,int light) {
-        return Color.ofRGBA(1F,1F,1F,e.visibility(partial) * (ghost(e) ? .32F : 1F));
+        return Color.ofRGBA(1F,1F,1F,e.visibility(partial) * (ghost(e) ? .90F : 1F));
     }
     @Override public RenderType getRenderType(BetelProjEntity e,ResourceLocation texture,MultiBufferSource buffers,float partial) {
         if (ghost(e)) return BetelGhost.layer(texture);
@@ -56,6 +56,11 @@ public class BetelProjRenderer extends GeoEntityRenderer<BetelProjEntity> {
     public static void transform(PoseStack pose,BetelProjEntity hand,float t) {
         pose.mulPose(Axis.YP.rotationDegrees(180-hand.yaw(t)));
         pose.mulPose(Axis.XP.rotationDegrees(-hand.pitch(t)));
+        float spin = hand.spin(t);
+        if (spin != 0) {
+            pose.mulPose(Axis.ZP.rotationDegrees(spin));
+            pose.mulPose(Axis.XP.rotationDegrees(spin * .65F));
+        }
         pose.translate(0,-.385,4.5/16);
     }
 }

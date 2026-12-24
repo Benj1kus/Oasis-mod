@@ -45,10 +45,18 @@ public class BetelProjEntity extends PathfinderMob implements GeoEntity, Glowmas
     private BetelEntity owner;
     private ServerPlayer target;
     private Vec3 direction = Vec3.ZERO, axis, side, source, lastTip, push;
-    private static final int RISE_TICKS = 12;
-    private static final int SPIRAL_TICKS = 20;
-    private static final int DIVE_START = RISE_TICKS + SPIRAL_TICKS;
-    private int reflected;
+    private static final int DIVE_START = 32;
+    private static final double TURNS = 1.5;
+    private static final double RADIUS = .85;
+    private double advance;
+    private boolean confirmed;
+    private static final EntityDataAccessor<Long> REBOUND = SynchedEntityData.defineId(BetelProjEntity.class, EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<Long> CONTACT = SynchedEntityData.defineId(BetelProjEntity.class, EntityDataSerializers.LONG);
+    private static final double REACH = 5.5;
+    private static final int LATE_TICKS = 5;
+    private Vec3 velocity = Vec3.ZERO;
+    private ServerPlayer pending;
+    private long pendingUntil;
     private double lift;
     private float oldYaw, oldPitch;
     private Vec3 correction = Vec3.ZERO;
@@ -57,6 +65,8 @@ public class BetelProjEntity extends PathfinderMob implements GeoEntity, Glowmas
     @Override
     protected void defineSynchedData() {
         super.defineSynchedData();
+        entityData.define(REBOUND, -1L);
+        entityData.define(CONTACT, -1L);
         entityData.define(HELD, -1);
         entityData.define(FADING, -1L);
         entityData.define(YAW, 0F);
@@ -79,7 +89,7 @@ public class BetelProjEntity extends PathfinderMob implements GeoEntity, Glowmas
 
     @Override
     public boolean isPickable() {
-        return !fading() && entityData.get(HELD) < 0;
+        return !fading() && !rebounding() && entityData.get(HELD) < 0;
     }
 
     @Override
@@ -88,7 +98,7 @@ public class BetelProjEntity extends PathfinderMob implements GeoEntity, Glowmas
     }
 
     public boolean holds(Player p) {
-        return !fading() && wasCaught(p);
+        return !fading() && !rebounding() && wasCaught(p);
     }
 
     public boolean wasCaught(Player p) {
@@ -118,7 +128,8 @@ public class BetelProjEntity extends PathfinderMob implements GeoEntity, Glowmas
         axis = aim.multiply(1, 0, 1).normalize();
         if (axis.lengthSqr() < .1) axis = Vec3.directionFromRotation(0, boss.getYRot());
         side = new Vec3(axis.z, 0, -axis.x).scale(-handedness);
-        lift = 5 + random.nextInt(4);
+        advance = Mth.clamp(player.position().subtract(origin).horizontalDistance() * .68, 4, 16);
+        lift = 8 + random.nextInt(4);
         BlockHitResult roof = level().clip(new ClipContext(origin, origin.add(0, lift + .5, 0),
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
         if (roof.getType() == HitResult.Type.BLOCK)
@@ -127,15 +138,20 @@ public class BetelProjEntity extends PathfinderMob implements GeoEntity, Glowmas
     }
 
     private Vec3 windupTip(int tick) {
-        if (tick <= RISE_TICKS) {
-            double f = tick / (double) RISE_TICKS;
-            return source.add(0, lift * f * (2 - f), 0).add(axis.scale(1.5 * f * f));
-        }
-        double f = (tick - RISE_TICKS) / (double) SPIRAL_TICKS;
-        double angle = 2 * Math.PI * f;
-        return source.add(0, lift, 0)
-                .add(axis.scale(1.5 + 2.5 * f + 1.35 * Math.sin(angle)))
-                .add(side.scale(1.35 * (1 - Math.cos(angle))));
+        double f = tick / (double) DIVE_START;
+        double arc = 2.05 * f;
+        double run = advance / (1 - Math.cos(2.05));
+        double dx = run * Math.sin(arc);
+        double dy = lift * Math.cos(arc);
+        Vec3 path = source.add(axis.scale(run * (1 - Math.cos(arc))))
+                .add(0, lift * Math.sin(arc), 0);
+
+        Vec3 normal = axis.scale(-dy).add(0, dx, 0).normalize();
+        double phase = 2 * Math.PI * TURNS * f;
+        double envelope = Math.sin(Math.PI * f);
+        double r = Math.min(RADIUS, lift * .12) * envelope * envelope;
+        return path.add(side.scale(r * Math.cos(phase)))
+                .add(normal.scale(r * Math.sin(phase)));
     }
 
     private void place(Vec3 tip, Vec3 dir) {
@@ -154,6 +170,7 @@ public class BetelProjEntity extends PathfinderMob implements GeoEntity, Glowmas
 
     void fade() {
         if (fading()) return;
+        if (owner != null) owner.releaseHand(this);
         entityData.set(FADING, level().getGameTime());
         setDeltaMovement(Vec3.ZERO);
     }
@@ -183,6 +200,10 @@ public class BetelProjEntity extends PathfinderMob implements GeoEntity, Glowmas
             bounds(Vec3.directionFromRotation(pitch(1), yaw(1)));
             return;
         }
+        if (rebounding()) {
+            tickRebound();
+            return;
+        }
         if (fading()) {
             if (visibility(0) <= 0) discard();
             return;
@@ -191,11 +212,13 @@ public class BetelProjEntity extends PathfinderMob implements GeoEntity, Glowmas
             fade();
             return;
         }
-        if (reflected > 0) {
-            Vec3 end = lastTip.add(direction.scale(1.1));
-            if (--reflected == 0 || blocked(lastTip, end)) fade();
-            else place(end, direction);
-            return;
+        if (pending != null) {
+            if (level().getGameTime() > pendingUntil || !pending.isAlive() || pending.level() != level()) {
+                pending = null;
+            } else if (parryDistance(pending, REACH) < Double.POSITIVE_INFINITY) {
+                rebound();
+                return;
+            }
         }
         if (holds(target) && PairMotion.carried(target)) {
             fade();
@@ -205,6 +228,10 @@ public class BetelProjEntity extends PathfinderMob implements GeoEntity, Glowmas
             if (target.position().distanceToSqr(lastTip) > 16) {
                 fade();
                 return;
+            }
+            if (!confirmed && level().getGameTime() - entityData.get(CONTACT) > LATE_TICKS) {
+                confirmed = true;
+                owner.confirmHand(this);
             }
             PairMotion.push(target, push.scale(.63));
             place(target.getBoundingBox().getCenter().subtract(push.scale(.34)), push);
@@ -238,12 +265,15 @@ public class BetelProjEntity extends PathfinderMob implements GeoEntity, Glowmas
             contact = (hit.contains(b) || hit.clip(a, b).isPresent()) && !blocked(next, b);
         }
         if (contact) {
-            if (PairMotion.carried(target) || !owner.claim(this)) {
+            if (PairMotion.carried(target)) {
                 fade();
                 return;
             }
+            // Simultaneous arrivals: wait outside the grab until the first resolves.
+            if (!owner.claim(this)) return;
             push = target.position().subtract(owner.position()).multiply(1, 0, 1).normalize();
             if (push.lengthSqr() < .1) push = Vec3.directionFromRotation(0, owner.getYRot());
+            entityData.set(CONTACT, level().getGameTime());
             entityData.set(HELD, target.getId());
             place(center.subtract(push.scale(.34)), push);
         } else place(next, dir);
@@ -253,20 +283,78 @@ public class BetelProjEntity extends PathfinderMob implements GeoEntity, Glowmas
         return level().clip(new ClipContext(a, b, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this)).getType() == HitResult.Type.BLOCK;
     }
 
+    boolean rebounding() {
+        return entityData.get(REBOUND) >= 0;
+    }
+
+    public float spin(float partial) {
+        if (!rebounding()) return 0;
+        float age = Mth.clamp(level().getGameTime() - entityData.get(REBOUND) + partial, 0F, 20F);
+        return (getId() % 2 == 0 ? 1 : -1) * age * (35F - .6F * age);
+    }
+
+    public double parryDistance(Player player, double reach) {
+        if (fading() || rebounding() || !player.isAlive() || player.isSpectator()
+                || player.level() != level() || isRemoved()) return Double.POSITIVE_INFINITY;
+        boolean caught = wasCaught(player);
+        if (entityData.get(HELD) >= 0 && (!caught ||
+                level().getGameTime() - entityData.get(CONTACT) > LATE_TICKS)) return Double.POSITIVE_INFINITY;
+        Vec3 eye = player.getEyePosition(), look = player.getLookAngle();
+        Vec3 dir = level().isClientSide ? Vec3.directionFromRotation(pitch(1), yaw(1)) : direction;
+        double best = Double.POSITIVE_INFINITY;
+        for (int i = 0; i <= 12; i++) {
+            Vec3 point = position().add(dir.scale(HALF * (1 - i / 6.0)));
+            Vec3 delta = point.subtract(eye);
+            double d = delta.lengthSqr();
+            if (d >= best || d > reach * reach) continue;
+            if (!caught && d > 2.25 && delta.dot(look) < .35 * Math.sqrt(d)) continue;
+            if (!blocked(eye, point)) best = d;
+        }
+        return best;
+    }
+
+    boolean parry(ServerPlayer player) {
+        double distance = parryDistance(player, 9);
+        if (!Double.isFinite(distance)) return false;
+        if (distance <= REACH * REACH) {
+            rebound();
+        } else if (tickCount > DIVE_START && target == player) {
+            pending = player;
+            pendingUntil = level().getGameTime() + 4;
+        } else return false;
+        return true;
+    }
+
+    private void rebound() {
+        pending = null;
+        if (owner != null) owner.releaseHand(this);
+        entityData.set(REBOUND, level().getGameTime());
+        Vec3 back = direction.scale(-1);
+        velocity = new Vec3(back.x * 1.05, .46 + back.y * .34, back.z * 1.05);
+        playSound(SoundEvents.ANVIL_LAND, .56F, 1.65F);
+    }
+
+    private void tickRebound() {
+        long age = level().getGameTime() - entityData.get(REBOUND);
+        if (age >= 10) fade();
+        if (visibility(0) <= 0) {
+            discard();
+            return;
+        }
+        Vec3 next = position().add(velocity);
+        if (velocity.lengthSqr() == 0 || blocked(position(), next)) {
+            velocity = Vec3.ZERO;
+            fade();
+            return;
+        }
+        place(next.add(direction.scale(HALF)), direction);
+        velocity = velocity.scale(.93).add(0, -.085, 0);
+    }
+
     @Override
     public boolean hurt(DamageSource src, float damage) {
-        if (!(src.getDirectEntity() instanceof Player p) || p.isSpectator() || !isPickable() || reflected > 0)
-            return false;
-        if (!level().isClientSide) {
-            Vec3 diff = p.getEyePosition().subtract(position());
-            if (diff.subtract(direction.scale(Mth.clamp(diff.dot(direction), -HALF, HALF))).lengthSqr() > 25)
-                return false;
-            playSound(SoundEvents.ANVIL_LAND, .56F, 1.65F);
-            reflected = 7;
-            direction = direction.scale(-1);
-            place(position().add(direction.scale(HALF)), direction);
-        }
-        return true;
+        if (!(src.getDirectEntity() instanceof ServerPlayer player) || !isPickable()) return false;
+        return parry(player);
     }
 
     @Override

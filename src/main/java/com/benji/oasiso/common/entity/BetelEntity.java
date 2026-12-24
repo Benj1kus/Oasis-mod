@@ -316,7 +316,6 @@ public class BetelEntity extends BrotherBoss implements MiniBossHealthBar {
         if (hand != null) {
             hand.launch(this, victim, at, aim, right ? 1 : -1);
             world.addFreshEntity(hand);
-            if (caught != null) hand.fade();
         }
         return hand;
     }
@@ -328,9 +327,17 @@ public class BetelEntity extends BrotherBoss implements MiniBossHealthBar {
     boolean claim(BetelProjEntity hand) {
         if (!owns(hand) || caught != null) return false;
         caught = hand;
-        BetelProjEntity other = hand == first ? second : first;
-        if (other != null) other.fade();
         return true;
+    }
+
+    void releaseHand(BetelProjEntity hand) {
+        if (caught == hand) caught = null;
+    }
+
+    void confirmHand(BetelProjEntity hand) {
+        if (caught != hand || !owns(hand)) return;
+        BetelProjEntity other = hand == first ? second : first;
+        if (other != null && !other.rebounding()) other.fade();
     }
 
     @Override
