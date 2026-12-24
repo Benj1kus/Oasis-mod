@@ -292,6 +292,9 @@
   "entity.oasiso.azavil_mon": "Azavil Connoisseur",
   "entity.oasiso.scarab_queen": "Scarab Queen",
   "entity.oasiso.queen_proj": "Scarab",
+  "entity.oasiso.ketel": "Ketel",
+  "entity.oasiso.betel": "Betel",
+  "entity.oasiso.betel_proj": "Betel Hand",
 
   "item.oasiso.enchanted_book_hammer": "Enchanted Book",
   "tooltip.oasiso.enchanted_book_hammer": "Sand Hand",

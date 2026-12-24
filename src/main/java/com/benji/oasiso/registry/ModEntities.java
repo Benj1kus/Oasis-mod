@@ -29,6 +29,10 @@ public final class ModEntities {
     public static final RegistryObject<EntityType<AzavilWarEntity>> AZAVIL_WAR = ENTITIES.register("azavil_war", () -> EntityType.Builder.of(AzavilWarEntity::new, MobCategory.CREATURE).sized(1.125f, 2.375f).clientTrackingRange(8).build(ResourceLocation.fromNamespaceAndPath(MODID, "azavil_war").toString()));
     public static final RegistryObject<EntityType<AzavilMonEntity>> AZAVIL_MON = ENTITIES.register("azavil_mon", () -> EntityType.Builder.of(AzavilMonEntity::new, MobCategory.CREATURE).sized(1.125f, 2.375f).clientTrackingRange(8).build(ResourceLocation.fromNamespaceAndPath(MODID, "azavil_mon").toString()));
 
+    public static final RegistryObject<EntityType<KetelEntity>> KETEL = ENTITIES.register("ketel", () -> EntityType.Builder.of(KetelEntity::new, MobCategory.MONSTER).sized(1.875f, 3.375f).clientTrackingRange(8).build(ResourceLocation.fromNamespaceAndPath(MODID, "ketel").toString()));
+    public static final RegistryObject<EntityType<BetelEntity>> BETEL = ENTITIES.register("betel", () -> EntityType.Builder.of(BetelEntity::new, MobCategory.MONSTER).sized(2.0f, 5.9375f).clientTrackingRange(8).build(ResourceLocation.fromNamespaceAndPath(MODID, "betel").toString()));
+    public static final RegistryObject<EntityType<BetelProjEntity>> BETEL_PROJ = ENTITIES.register("betel_proj", () -> EntityType.Builder.of(BetelProjEntity::new, MobCategory.MONSTER).sized(2.25f, 2.25f).clientTrackingRange(8).build(ResourceLocation.fromNamespaceAndPath(MODID, "betel_proj").toString()));
+
     public static final RegistryObject<EntityType<ScarabQueenEntity>> SCARAB_QUEEN = ENTITIES.register("scarab_queen", () -> EntityType.Builder.of(ScarabQueenEntity::new, MobCategory.MONSTER).sized(3.375f, 6.25f).clientTrackingRange(8).build(ResourceLocation.fromNamespaceAndPath(MODID, "scarab_queen").toString()));
     public static final RegistryObject<EntityType<QueenProjEntity>> QUEEN_PROJ = ENTITIES.register("queen_proj", () -> EntityType.Builder.of(QueenProjEntity::new, MobCategory.MONSTER).sized(0.4375f, 0.4375f).clientTrackingRange(8).build(ResourceLocation.fromNamespaceAndPath(MODID, "queen_proj").toString()));
 

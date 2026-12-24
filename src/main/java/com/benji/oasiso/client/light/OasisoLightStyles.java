@@ -45,6 +45,8 @@ public final class OasisoLightStyles {
         registerBone("cowrit", "bott", COWRIT_GLOW);
         registerBone("scarab_queen", "eyeball", SCARAB_GLOW);
         registerBone("scarab_queen", "eyeball2", SCARAB_GLOW);
+        registerBone("betel", "light_head", SCARAB_GLOW);
+        registerBone("ketel", "face_light", SCARAB_GLOW);
 
         // registering blocks:
         register("entropy_lantern", ENTROPY);

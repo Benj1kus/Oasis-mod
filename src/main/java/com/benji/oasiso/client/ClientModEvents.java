@@ -334,6 +334,21 @@ public class ClientModEvents {
         );
 
         event.registerEntityRenderer(
+                ModEntities.KETEL.get(),
+                KetelRenderer::new
+        );
+
+        event.registerEntityRenderer(
+                ModEntities.BETEL.get(),
+                BetelRenderer::new
+        );
+
+        event.registerEntityRenderer(
+                ModEntities.BETEL_PROJ.get(),
+                BetelProjRenderer::new
+        );
+
+        event.registerEntityRenderer(
                 ModEntities.QUEEN_PROJ.get(),
                 QueenProjRenderer::new
         );
