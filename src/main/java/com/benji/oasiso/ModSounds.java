@@ -212,6 +212,7 @@ public class ModSounds {
     public static final RegistryObject<SoundEvent> KETEL_IMPACT2 = registerSoundEvent("ketel_impact2");
     public static final RegistryObject<SoundEvent> KETEL_STEP = registerSoundEvent("ketel_step");
     public static final RegistryObject<SoundEvent> KETEL_JUMP = registerSoundEvent("ketel_jump");
+    public static final RegistryObject<SoundEvent> BROTHERS_THEME = registerSoundEvent("brothers_theme");
 
     public static final RegistryObject<SoundEvent> EWORM_IDLE1 = registerSoundEvent("eworm_idle1");
     public static final RegistryObject<SoundEvent> EWORM_IDLE2 = registerSoundEvent("eworm_idle2");

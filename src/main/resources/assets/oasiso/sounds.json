@@ -56,7 +56,14 @@
   "ketel_impact2": { "sounds": [ "oasiso:ketel_impact2" ] },
   "ketel_step": { "sounds": [ "oasiso:ketel_step" ] },
   "ketel_jump": { "sounds": [ "oasiso:ketel_jump" ] },
-
+  "brothers_theme": {
+    "sounds": [
+      {
+        "name": "oasiso:brothers_theme",
+        "stream": true
+      }
+    ]
+  },
 
   "entropy1": { "sounds": [ "oasiso:entropy1" ] },
   "entropy2": { "sounds": [ "oasiso:entropy2" ] },
