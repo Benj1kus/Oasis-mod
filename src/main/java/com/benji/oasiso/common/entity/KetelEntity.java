@@ -38,7 +38,7 @@ public class KetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
                 .add(Attributes.MAX_HEALTH, 800.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.22D)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 1.0D)
-                .add(Attributes.ATTACK_DAMAGE, 10.0D)
+                .add(Attributes.ATTACK_DAMAGE, 20.0D)
                 .add(Attributes.FOLLOW_RANGE, 30.0D);
     }
 
