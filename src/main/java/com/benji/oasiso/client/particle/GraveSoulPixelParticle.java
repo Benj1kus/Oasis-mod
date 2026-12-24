@@ -34,6 +34,17 @@ public final class GraveSoulPixelParticle extends TextureSheetParticle {
         Minecraft.getInstance().particleEngine.add(particle);
     }
 
+    public static void spawnFragment(ClientLevel level,double x,double y,double z,int color) {
+        if (captureSprites==null) return;
+        var rng=level.random;
+        var p=new GraveSoulPixelParticle(level,x,y,z,(rng.nextDouble()-.5)*.105,
+                .025+rng.nextDouble()*.067,(rng.nextDouble()-.5)*.105,captureSprites);
+        p.setColor(((color>>16)&255)/255F,((color>>8)&255)/255F,(color&255)/255F);
+        p.lifetime=10+rng.nextInt(10);
+        p.quadSize=.035F+rng.nextFloat()*.03F;
+        Minecraft.getInstance().particleEngine.add(p);
+    }
+
     public static void spawnColored(ClientLevel level, double x, double y, double z, int color) {
         if (captureSprites == null) return;
         var random = level.random;

@@ -17,18 +17,22 @@ final class EmotionOutlinePass {
     }
 
     static void draw(List<float[]> vertices, int texture, float minX, float minY, float maxX, float maxY, boolean crossesCamera, float time, float alpha, int color) {
+        draw(vertices,texture,minX,minY,maxX,maxY,crossesCamera,time,alpha,color,false);
+    }
+
+    static void draw(List<float[]> vertices, int texture, float minX, float minY, float maxX, float maxY, boolean crossesCamera, float time, float alpha, int color, boolean flames) {
         Matrix4f modelView = new Matrix4f(RenderSystem.getModelViewMatrix());
         Matrix4f projection = new Matrix4f(RenderSystem.getProjectionMatrix());
         if (LateOutlineQueue.isCollecting() && !com.benji.oasiso.client.cutscene.CutsceneForeground.isCapturing()) {
             List<float[]> snapshot = new java.util.ArrayList<>(vertices.size());
             for (float[] vertex : vertices) snapshot.add(vertex.clone());
-            LateOutlineQueue.submit(() -> drawNow(snapshot, texture, minX, minY, maxX, maxY, crossesCamera, time, alpha, color, modelView, projection));
+            LateOutlineQueue.submit(() -> drawNow(snapshot, texture, minX, minY, maxX, maxY, crossesCamera, time, alpha, color, flames, modelView, projection));
         } else {
-            drawNow(vertices, texture, minX, minY, maxX, maxY, crossesCamera, time, alpha, color, modelView, projection);
+            drawNow(vertices, texture, minX, minY, maxX, maxY, crossesCamera, time, alpha, color, flames, modelView, projection);
         }
     }
 
-    private static void drawNow(List<float[]> vertices, int texture, float minX, float minY, float maxX, float maxY, boolean crossesCamera, float time, float alpha, int color, Matrix4f modelView, Matrix4f projection) {
+    private static void drawNow(List<float[]> vertices, int texture, float minX, float minY, float maxX, float maxY, boolean crossesCamera, float time, float alpha, int color, boolean flames, Matrix4f modelView, Matrix4f projection) {
         State old = new State();
         try (MemoryStack memory = MemoryStack.stackPush()) {
             int w = old.viewport[2], h = old.viewport[3];
@@ -73,7 +77,7 @@ final class EmotionOutlinePass {
             GL11.glDepthMask(false);
             GL30.glClearBufferfv(GL11.GL_COLOR, 0, memory.floats(64, 1, 0, 1));
 
-            if (!scissor(0, 0, fieldWidth, fieldHeight, null, minX, minY, maxX, maxY, crossesCamera, 22)) return;
+            if (!scissor(0, 0, fieldWidth, fieldHeight, null, minX, minY, maxX, maxY, crossesCamera, flames?48:22)) return;
             int horizontal = EmotionOutlineShaders.distance.getId();
             GL20.glUseProgram(horizontal);
             GL20.glUniform1i(GL20.glGetUniformLocation(horizontal, "Sampler0"), 0);
@@ -87,7 +91,7 @@ final class EmotionOutlinePass {
 
             old.bindFramebuffer();
             toggle(GL30.GL_FRAMEBUFFER_SRGB, old.srgb);
-            if (!scissor(old.viewport[0], old.viewport[1], w, h, old.scissor ? old.box : null, minX, minY, maxX, maxY, crossesCamera, 44))
+            if (!scissor(old.viewport[0], old.viewport[1], w, h, old.scissor ? old.box : null, minX, minY, maxX, maxY, crossesCamera, flames?96:44))
                 return;
             GL11.glEnable(GL11.GL_DEPTH_TEST);
             GL11.glEnable(GL11.GL_BLEND);
@@ -100,6 +104,7 @@ final class EmotionOutlinePass {
             GL20.glUniform2f(GL20.glGetUniformLocation(outline, "FieldSize"), fieldWidth, fieldHeight);
             GL20.glUniform2f(GL20.glGetUniformLocation(outline, "Origin"), Float.isFinite(minX) ? (minX + maxX + 2F) * .25F * fieldWidth : fieldWidth * .5F, Float.isFinite(minY) ? (minY + maxY + 2F) * .25F * fieldHeight : fieldHeight * .5F);
             GL20.glUniform1f(GL20.glGetUniformLocation(outline, "WidthScale"), Math.max(.65F, Math.min(1.35F, h / 1080F)));
+            GL20.glUniform1i(GL20.glGetUniformLocation(outline,"RageFlames"),flames?1:0);
             GL20.glUniform1f(GL20.glGetUniformLocation(outline, "Time"), time);
             GL20.glUniform1f(GL20.glGetUniformLocation(outline, "Opacity"), alpha);
             GL20.glUniform3f(GL20.glGetUniformLocation(outline, "EmotionColor"), ((color >> 16) & 255) / 255F, ((color >> 8) & 255) / 255F, (color & 255) / 255F);

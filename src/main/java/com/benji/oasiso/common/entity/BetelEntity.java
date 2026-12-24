@@ -25,14 +25,13 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.*;
 import net.minecraft.world.level.Level;
-import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.core.animation.AnimatableManager;
 import software.bernie.geckolib.core.animation.AnimationController;
 import software.bernie.geckolib.core.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
-public class BetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEntity, MiniBossHealthBar {
+public class BetelEntity extends BrotherBoss implements MiniBossHealthBar {
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
 
     public BetelEntity(EntityType<? extends Mob> type, Level level) {
@@ -41,7 +40,7 @@ public class BetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
 
     @Override
     public boolean showMiniBossHealthBar() {
-        return isAlive();
+        return isAlive() && !inDuoIntro();
     }
 
     private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("idle");
@@ -55,19 +54,23 @@ public class BetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
     public static final int WARP_TIME = 16;
     private static final int THROW_DMG = 14, DASH_START = 10, DASH_HIT = 18, SHOT_1 = 8, SHOT_2 = 24, FINISH_SHOT = 100;
     private static final RawAnimation[] CLIPS = {IDLE, IDLE, RawAnimation.begin().thenPlayAndHold("attack"), RawAnimation.begin().thenPlayAndHold("attack_dash"), RawAnimation.begin().thenPlayAndHold("shot"), RawAnimation.begin().thenLoop("dance"), RawAnimation.begin().thenPlayAndHold("dodge")};
+    private static final EntityDataAccessor<Boolean> IN_DUO_INTRO=SynchedEntityData.defineId(BetelEntity.class,EntityDataSerializers.BOOLEAN);
+    public boolean inDuoIntro() { return entityData.get(IN_DUO_INTRO) && isAlive(); }
+
     private static final EntityDataAccessor<Integer> ACTION = SynchedEntityData.defineId(BetelEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Long> START = SynchedEntityData.defineId(BetelEntity.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<BlockPos> DEST = SynchedEntityData.defineId(BetelEntity.class, EntityDataSerializers.BLOCK_POS);
     private int age, rest = 25, nextWarp = -1, ring = -100;
     private boolean closeWarp, pendingDodge;
     private ServerPlayer victim;
-    private KetelEntity partner, dancingWith;
+    private KetelEntity dancingWith;
     private Vec3 dashStep = Vec3.ZERO;
     private BetelProjEntity first, second, caught;
 
     @Override
     protected void defineSynchedData() {
         super.defineSynchedData();
+        entityData.define(IN_DUO_INTRO,false);
         entityData.define(ACTION, IDLE_STATE);
         entityData.define(START, 0L);
         entityData.define(DEST, BlockPos.ZERO);
@@ -89,7 +92,7 @@ public class BetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
     }
 
     public boolean warping() {
-        return entityData.get(ACTION) == WARP;
+        return isAlive() && entityData.get(ACTION) == WARP;
     }
 
     public Vec3 destination() {
@@ -167,10 +170,9 @@ public class BetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
     }
 
     private boolean dance() {
-        if (partner != null && partner.isAlive() && partner.level() == level() && partner.furious()) return false;
-        KetelEntity k = level().getEntitiesOfClass(KetelEntity.class, getBoundingBox().inflate(48), e -> e.isAlive() && !e.isNoAi() && !e.furious()).stream().min(java.util.Comparator.comparingDouble(e -> distanceToSqr(e))).orElse(null);
-        if (k == null || !k.reserveDance(this)) return false;
-        dancingWith = partner = k;
+        if (!(brother() instanceof KetelEntity k) || k.isNoAi() || k.furious() || distanceToSqr(k)>48*48) return false;
+        if (!k.reserveDance(this)) return false;
+        dancingWith = k;
         begin(DANCE);
         return true;
     }
@@ -182,6 +184,7 @@ public class BetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
+        if (inDuoIntro()) return;
         if (nextWarp > 0 && getTarget() != null) nextWarp--;
         int action = entityData.get(ACTION);
         if (action != IDLE_STATE) {
@@ -202,7 +205,7 @@ public class BetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
             nextWarp = 20;
         }
         if (rest > 0) {
-            rest--;
+            rest=Math.max(0,rest-cooldownStep());
             return;
         }
         int pick = random.nextInt(4);
@@ -308,6 +311,8 @@ public class BetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
 
     @Override
     public boolean hurt(DamageSource src, float amount) {
+        if (inDuoIntro() && !src.is(net.minecraft.world.damagesource.DamageTypes.GENERIC_KILL)
+                && !src.is(net.minecraft.world.damagesource.DamageTypes.FELL_OUT_OF_WORLD)) return false;
         Entity e = src.getDirectEntity();
         if (src.is(DamageTypeTags.IS_PROJECTILE) || e instanceof Projectile || e instanceof QueenProjEntity || e instanceof OsirisSplitEntity || src.is(net.minecraft.world.damagesource.DamageTypes.FELL_OUT_OF_WORLD) || src.is(net.minecraft.world.damagesource.DamageTypes.GENERIC_KILL))
             return super.hurt(src, amount);
@@ -344,6 +349,7 @@ public class BetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
 
     @Override
     public void tick() {
+        if (!level().isClientSide) entityData.set(IN_DUO_INTRO,brother() instanceof KetelEntity k && k.inCutscene());
         super.tick();
         if (!level().isClientSide) yHeadRot = yBodyRot = getYRot();
     }

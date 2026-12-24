@@ -21,14 +21,13 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.*;
-import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.core.animation.AnimatableManager;
 import software.bernie.geckolib.core.animation.AnimationController;
 import software.bernie.geckolib.core.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
-public class KetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEntity, MiniBossHealthBar {
+public class KetelEntity extends BrotherBoss implements MiniBossHealthBar, com.benji.oasiso.common.cutscene.CutsceneActor {
     private static final int READY = 0, SWING = 1, ONE = 2, HEAVY = 3, JUMP = 4, DODGE = 5;
     private static final int BLEND = 3;
     private static final double REACH = 5, HEAVY_RADIUS = 10, JUMP_RADIUS = 5;
@@ -156,12 +155,37 @@ public class KetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
             }
             boolean stuck = PairMotion.push(p, step);
             if (dragAge++ % 10 == 0) {
-                p.hurt(damageSources().mobAttack(this), 2F);
+                p.hurt(damageSources().mobAttack(this), scaledHit(2F));
                 p.setDeltaMovement(Vec3.ZERO);
                 p.hurtMarked = true;
             }
             if (wall || (stuck && step.lengthSqr() > .04) || dragAge >= 120 || !p.isAlive()) stopRage(true);
         } else if (wall || remaining <= 0 || t > 60) miss();
+    }
+
+    private static final EntityDataAccessor<String> SCENE=SynchedEntityData.defineId(KetelEntity.class,EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Long> INTRO_START=SynchedEntityData.defineId(KetelEntity.class,EntityDataSerializers.LONG);
+    private static final ResourceLocation INTRO_ID=ResourceLocation.fromNamespaceAndPath(Oasiso.MODID,"ketel");
+    private boolean introDone;
+    public boolean inCutscene() { return !entityData.get(SCENE).isEmpty(); }
+    @Override public void setCutscene(String animation,long start) {
+        entityData.set(SCENE,animation);
+        entityData.set(INTRO_START,start);
+        lockedYaw=getYRot();
+        yHeadRot=yBodyRot=lockedYaw;
+    }
+    @Override public void endCutscene() {
+        entityData.set(SCENE,"");
+        entityData.set(INTRO_START,0L);
+        rest=15;
+    }
+    @Override public void addAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putBoolean("KetelIntroDone",introDone);
+    }
+    @Override public void readAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        introDone=tag.getBoolean("KetelIntroDone");
     }
 
     public KetelEntity(EntityType<? extends Mob> type, Level level) {
@@ -175,6 +199,8 @@ public class KetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
     @Override
     protected void defineSynchedData() {
         super.defineSynchedData();
+        entityData.define(SCENE,"");
+        entityData.define(INTRO_START,0L);
         entityData.define(ACTION, READY);
         entityData.define(SINGLE, false);
         entityData.define(DRAG, -1);
@@ -219,7 +245,8 @@ public class KetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
-        if (leapCooldown > 0) leapCooldown--;
+        if (inCutscene()) return;
+        if (leapCooldown > 0) leapCooldown=Math.max(0,leapCooldown-cooldownStep());
         int action = entityData.get(ACTION);
         if (conductor != null && !conductor.conducting(this)) conductor = null;
         if (action == RAM || action == BOIL || (action == READY && rageTarget != null)) {
@@ -241,7 +268,7 @@ public class KetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
             start(DODGE, getTarget());
             return;
         }
-        if (rest > 0) rest--;
+        if (rest > 0) rest=Math.max(0,rest-cooldownStep());
         if (!(getTarget() instanceof ServerPlayer p) || !canAttack(p)) {
             getNavigation().stop();
             return;
@@ -261,7 +288,7 @@ public class KetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
                     return;
                 }
             }
-            if (distance <= 9 && tickCount % 12 == 0 && random.nextInt(4) == 0) {
+            if (distance <= 9 && tickCount % (flameOutline()?6:12) == 0 && random.nextInt(4) == 0) {
                 start(HEAVY, p);
                 return;
             }
@@ -348,9 +375,15 @@ public class KetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
 
     @Override
     public void tick() {
+        if (!level().isClientSide && isAlive() && !introDone && !isNoAi()) {
+            if (level().players().stream().anyMatch(p->p.isAlive() && !p.isSpectator() && distanceToSqr(p)<=32*32)) {
+                introDone=true;
+                com.benji.oasiso.common.cutscene.CutsceneServer.begin(this,INTRO_ID);
+            }
+        }
         if (jumpingArc && (!isAlive() || isNoAi())) jumpingArc = false;
         super.tick();
-        if (!level().isClientSide && entityData.get(ACTION) != READY) {
+        if (!level().isClientSide && (inCutscene() || entityData.get(ACTION) != READY)) {
             setYRot(lockedYaw);
             yHeadRot = yBodyRot = lockedYaw;
         }
@@ -372,7 +405,7 @@ public class KetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
             if (p.distanceToSqr(this) > 64 * 64) continue;
             boolean lifted = canAttack(p) && p.isAlive() && distanceToSqr(p) <= radius * radius && hasLineOfSight(p);
             if (lifted) {
-                p.hurt(damageSources().mobAttack(this), SLAM_DAMAGE);
+                p.hurt(damageSources().mobAttack(this), scaledHit(SLAM_DAMAGE));
                 if (p.isAlive()) {
                     p.setDeltaMovement(0, jump ? .685 : .91, 0);
                     p.fallDistance = 0;
@@ -384,6 +417,7 @@ public class KetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
     }
 
     public void parry() {
+        if (inCutscene()) return;
         if (tickCount - lastRing >= 3) {
             playSound(SoundEvents.ANVIL_LAND, .56F, 1.65F);
             lastRing = tickCount;
@@ -410,6 +444,10 @@ public class KetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         var controller = new AnimationController<KetelEntity>(this, "controller", BLEND, state -> {
+            if (inCutscene()) {
+                if (level().getGameTime()<entityData.get(INTRO_START)) return state.setAndContinue(IDLE);
+                return state.setAndContinue(RawAnimation.begin().thenPlayAndHold(entityData.get(SCENE)));
+            }
             int a = entityData.get(ACTION);
             if (a == BOIL) return state.setAndContinue(ANGER);
             if (a == RAM) return state.setAndContinue(RUN);
@@ -425,7 +463,7 @@ public class KetelEntity extends PathfinderMob implements GeoEntity, GlowmaskEnt
 
     @Override
     public boolean showMiniBossHealthBar() {
-        return isAlive();
+        return isAlive() && !inCutscene();
     }
 
     @Override

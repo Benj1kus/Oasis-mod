@@ -65,6 +65,14 @@
         1,
         1
       ]
+    },
+    {
+      "name": "RageFlames",
+      "type": "int",
+      "count": 1,
+      "values": [
+        0
+      ]
     }
   ]
 }

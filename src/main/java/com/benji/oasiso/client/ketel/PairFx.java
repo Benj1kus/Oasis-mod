@@ -97,7 +97,7 @@ public final class PairFx {
         if (mc.level == null || mc.player == null) return;
         long now = mc.level.getGameTime();
         dust.removeIf(m -> now - m.born >= SMOKE_LIFE || now < m.born);
-        steam.removeIf(m -> now - m.born >= 18 || now < m.born);
+        steam.removeIf(m -> now - m.born >= 24 || now < m.born);
         dash.removeIf(m -> now - m.born >= 9 || now < m.born);
         warps.keySet().removeIf(b -> !b.isAlive() || !b.warping());
         tails.entrySet().removeIf(entry -> {
@@ -277,44 +277,8 @@ public final class PairFx {
                     dot(b, mat, at, right, up, .105, i % 12 == 0 ? 0xB3FCFF : 0x16FAB7, life * .89, i, seed);
                 }
             }
-            for (Pulse puff : steam) {
-                double t = (now - puff.born) / 18;
-                double r = (puff.finale ? 6 : 3.6) * (1 - Math.pow(1 - t, 3));
-                int count = puff.finale ? 60 : 32;
-                for (int i = 0; i < count; i++) {
-                    double a = i * 2 * Math.PI / count;
-                    Vec3 dir = new Vec3(Math.cos(a), 0, Math.sin(a));
-                    for (int j = 0; j < 22; j++) {
-                        double h = j / 22.0;
-                        double y = i % 3 == 0 ? h * 2.7 + .3 + t * .45 : .12 + h * h * (.4 + t * .85);
-                        Vec3 at = puff.pos.subtract(camera).add(dir.scale(.55 + r * (.6 + .4 * random(i) + h * .32))).add(0, y, 0).add(right.scale(Math.sin(i + h * 6 + t * 5) * .22));
-                        dot(b, mat, at, right, up, .084 + .034 * t, j % 7 == 0 ? 0xB3FCFF : 0x00FFBB, (1 - t) * (1 - h * .5), i, j);
-                    }
-                }
-            }
-            for (KetelEntity k : running) {
-                Vec3 f = Vec3.directionFromRotation(0, k.getYRot()), side = new Vec3(f.z, 0, -f.x);
-                Vec3 center = k.getPosition(partial).subtract(camera).add(0, 1.7, 0);
-                // Swept bow with a sharp nose, a broken rim and thin trailing filaments.
-                for (int i = 0; i < 96; i++) {
-                    double a = i * Math.PI / 48;
-                    Vec3 radial = side.scale(Math.cos(a)).add(0, Math.sin(a), 0);
-                    double ripple = .1 * Math.sin(a * 6 - now * .77);
-                    for (int j = 0; j < 29; j++) {
-                        double h = j / 28.0;
-                        double radius = 1.82 * Math.sqrt(h) + ripple * h;
-                        Vec3 at = center.add(radial.scale(radius)).add(f.scale(2.56 - 3.05 * h));
-                        double alpha = .27 + .67 * Math.pow(Math.cos(h * 5.1 + now * .24 + a * 2), 8);
-                        if (j == 10 || j == 11) alpha = .98;
-                        if (j > 16) alpha *= 1 - (j - 16) / 13.0;
-                        dot(b, mat, at, right, up, .074, j == 10 || (i % 9 == 0 && j < 8) ? 0xB3FCFF : 0x00FFBB, alpha, i, j);
-                    }
-                    if (i % 5 == 0) for (int j = 0; j < 22; j++) {
-                        Vec3 at = center.add(radial.scale(1.58 + ripple + j * .025)).add(f.scale(.55 - j * .19));
-                        dot(b, mat, at, right, up, .082, 0x00FFBB, 1 - j / 22., i, j);
-                    }
-                }
-            }
+            for (Pulse puff:steam) plume(b,mat,puff,now-puff.born,camera,right,up);
+            for (KetelEntity k:running) bow(b,mat,k,now,partial,camera,right,up);
             BufferUploader.drawWithShader(b.end());
         } finally {
             RenderSystem.setShaderColor(tint[0], tint[1], tint[2], tint[3]);
@@ -357,6 +321,80 @@ public final class PairFx {
         if (center.lengthSqr() < .12) return;
         double opacity = smooth(age / 1.25) * (1 - smooth((t - .44) / .56));
         if (opacity <= .02) return;
+        cloud(b,mat,m,center,right,up,k,t,size,opacity,height,spin,sign,false);
+    }
+
+    // Each puff is a depth-shaded cluster. Floor puffs roll outwards, vents curl upwards.
+    private static void plume(BufferBuilder b, Matrix4f m, Pulse puff, double age,
+                              Vec3 camera, Vec3 right, Vec3 up) {
+        int count=puff.finale?27:15;
+        for (int i=0;i<count;i++) {
+            int seed=i*211+(int)(puff.born%10007);
+            double t=(age-random(seed+2)*2.4)/21;
+            if (t<=0 || t>=1) continue;
+            double expand=1-Math.pow(1-t,3);
+            boolean vent=i%4==0;
+            double turn=i*2.39996+seed*.001+Math.sin(t*4+i)*.14;
+            Vec3 dir=new Vec3(Math.cos(turn),0,Math.sin(turn));
+            Vec3 side=new Vec3(-dir.z,0,dir.x);
+            double size=(puff.finale?.83:.61)*(.74+random(seed+4)*.52)*(.23+.88*expand);
+            double reach=(vent?1.28:puff.finale?5.3:3.1)*(.78+.36*random(seed+5));
+            double height=vent?.64+t*2.36:size*.52+.46*t*t;
+            Vec3 center=puff.pos.subtract(camera).add(dir.scale(.72+reach*expand))
+                    .add(side.scale(.26*Math.sin(6*t+i))).add(0,height,0);
+            if (center.lengthSqr()<.55 || center.lengthSqr()>64*64) continue;
+            double opacity=smooth(t*7)*(1-smooth((t-.4)/.6));
+            if (opacity<.025) continue;
+            Mark basis=new Mark(center,center,side,dir,puff.born,seed,i);
+            cloud(b,m,basis,center,right,up,seed,t,size,opacity,height,5.3*t+random(seed)*4,(i&1)==0?1:-1,true);
+        }
+    }
+
+    // Rings cut through a paraboloid on a fixed pixel grid in Ketel's local coordinates.
+    private static void bow(BufferBuilder b,Matrix4f m,KetelEntity k,double now,float partial,
+                            Vec3 camera,Vec3 right,Vec3 up) {
+        Vec3 dir=Vec3.directionFromRotation(0,k.getYRot()), side=new Vec3(dir.z,0,-dir.x);
+        Vec3 origin=k.getPosition(partial).subtract(camera).add(0,1.68,0);
+        double pitch=.125;
+        Vec3 u=right.scale(.076), v=up.scale(.076);
+        for (int y=-15;y<=15;y++) for (int x=-15;x<=15;x++) {
+            double r=Math.sqrt(x*x+y*y)/14;
+            if (r>1.09) continue;
+            double a=Math.atan2(y,x);
+            double ripple=.048*Math.sin(5*a-now*.52)+.028*Math.cos(9*a+now*.68);
+            double ring=r+ripple;
+            double sweep=now*.34+2*a;
+            double band=ring*3.35-sweep*.34;
+            band-=Math.floor(band);
+            boolean crest=Math.abs(ring-.77)<.068 || (ring<.53 && band<.2);
+            double cover=crest?.98:.25+.29*Math.cos(band*6.283);
+            if (ring>.85) cover=.58*(1-smooth((ring-.85)/.22));
+            if (r<.22) cover=1;
+            if (cover<dither(x,y)) continue;
+            double depth=Math.rint((2.68-2.24*r*r+ripple)*8)*pitch;
+            Vec3 p=origin.add(dir.scale(depth)).add(side.scale(x*pitch)).add(0,y*pitch,0);
+            if (p.lengthSqr()<.7) continue;
+            int rgb=r<.2 || (crest && band<.48)?0xB3FCFF:crest?0x00FFBB:ring>.82?0x0095A6:0x16FAB7;
+            tile(b,m,p.x,p.y,p.z,u,v,rgb,crest?224:r<.22?232:126);
+        }
+        // Broken trailing arcs and tapered speed streaks leave a hollow centre.
+        for (int i=0;i<32;i++) {
+            double angle=i*Math.PI/16+.09*Math.sin(now*.28+i);
+            Vec3 radial=side.scale(Math.cos(angle)).add(0,Math.sin(angle),0);
+            int n=8+(int)(random(i*173)*24);
+            for (int j=0;j<n;j++) {
+                double t=j/(double)n;
+                if (dither(i,j)>1.08-t*t || Math.sin(j*.62+now*.85+i)<-.84) continue;
+                double r=Math.rint((1.3+.44*t+.14*Math.sin(t*4+i+now*.37))*8)*pitch;
+                Vec3 p=origin.add(dir.scale(1.4-j*pitch)).add(radial.scale(r));
+                if (p.lengthSqr()<.7) continue;
+                tile(b,m,p.x,p.y,p.z,u,v,j<4?0xB3FCFF:0x00FFBB,(int)(210*(1-t)));
+            }
+        }
+    }
+
+    private static void cloud(BufferBuilder b,Matrix4f mat,Mark m,Vec3 center,Vec3 right,Vec3 up,
+                              int k,double t,double size,double opacity,double height,double spin,int sign,boolean cyan) {
         Vec3 view = right.cross(up);
         int res = center.lengthSqr() > 625 ? 3 : center.lengthSqr() > 144 ? 5 : 8;
         double pitch = size / res;
@@ -395,6 +433,10 @@ public final class PairFx {
                 double tone = shade + .19 * (d - .5);
                 int rgb = tone > .85 ? 0xFFFFFF : tone > .54 ? 0xF3F5F6 : tone > -.12 ? 0xADB7C0 : 0x818D99;
                 if (rim < .25 && tone < .48) rgb = 0x7F8A95;
+                if (cyan) {
+                    rgb=tone>.79?0x99FFE6:tone>.39?0x36FFC6:tone>-.08?0x00FFBB:0x00AD91;
+                    if (rim<.24 && tone<.43) rgb=0x008782;
+                }
                 int alpha = (int) (opacity * (tone > .54 ? 210 : 148) * (.70 + .30 * rim));
                 double px0 = center.x + xAxis.x * x + yAxis.x * y;
                 double py0 = center.y + xAxis.y * x + yAxis.y * y;
