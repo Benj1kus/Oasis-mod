@@ -167,6 +167,19 @@ public class KetelEntity extends BrotherBoss implements MiniBossHealthBar, com.b
     private static final EntityDataAccessor<Long> INTRO_START=SynchedEntityData.defineId(KetelEntity.class,EntityDataSerializers.LONG);
     private static final ResourceLocation INTRO_ID=ResourceLocation.fromNamespaceAndPath(Oasiso.MODID,"ketel");
     private boolean introDone;
+    private boolean betelPending;
+    private int retryPartnerAt;
+    private static final int BETEL_SPAWN_TICK=55;
+
+    private void spawnPartner(ServerLevel world) {
+        if (!needsBrother()) {
+            betelPending=false;
+            return;
+        }
+        BetelEntity betel=com.benji.oasiso.registry.ModEntities.BETEL.get().create(world);
+        if (betel!=null && betel.prepareBehind(this,getYRot()) && addBrother(world,betel))
+            betelPending=false;
+    }
     public boolean inCutscene() { return !entityData.get(SCENE).isEmpty(); }
     @Override public void setCutscene(String animation,long start) {
         entityData.set(SCENE,animation);
@@ -177,15 +190,18 @@ public class KetelEntity extends BrotherBoss implements MiniBossHealthBar, com.b
     @Override public void endCutscene() {
         entityData.set(SCENE,"");
         entityData.set(INTRO_START,0L);
+        retryPartnerAt=0;
         rest=15;
     }
     @Override public void addAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putBoolean("KetelIntroDone",introDone);
+        tag.putBoolean("BetelPending",betelPending);
     }
     @Override public void readAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         introDone=tag.getBoolean("KetelIntroDone");
+        betelPending=tag.getBoolean("BetelPending");
     }
 
     public KetelEntity(EntityType<? extends Mob> type, Level level) {
@@ -378,8 +394,15 @@ public class KetelEntity extends BrotherBoss implements MiniBossHealthBar, com.b
         if (!level().isClientSide && isAlive() && !introDone && !isNoAi()) {
             if (level().players().stream().anyMatch(p->p.isAlive() && !p.isSpectator() && distanceToSqr(p)<=32*32)) {
                 introDone=true;
+                betelPending=true;
                 com.benji.oasiso.common.cutscene.CutsceneServer.begin(this,INTRO_ID);
             }
+        }
+        if (betelPending && isAlive() && level() instanceof ServerLevel world
+                && (!inCutscene() || world.getGameTime()-entityData.get(INTRO_START)>=BETEL_SPAWN_TICK)
+                && tickCount>=retryPartnerAt) {
+            spawnPartner(world);
+            retryPartnerAt=tickCount+20;
         }
         if (jumpingArc && (!isAlive() || isNoAi())) jumpingArc = false;
         super.tick();

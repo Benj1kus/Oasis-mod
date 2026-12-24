@@ -142,6 +142,24 @@ public class BetelEntity extends BrotherBoss implements MiniBossHealthBar {
         return p != null && p.isAlive() && !p.isRemoved() && p.level() == level() && canAttack(p);
     }
 
+    boolean prepareBehind(KetelEntity ketel, float yaw) {
+        for (int distance=3; distance<=6; distance++) {
+            for (int angle : new int[]{0, 25, -25, 50, -50, 75, -75}) {
+                Vec3 back=Vec3.directionFromRotation(0, yaw+angle).scale(-distance);
+                BlockPos base=BlockPos.containing(ketel.position().add(back));
+                for (int dy : new int[]{0, 1, -1, 2, -2, -3}) {
+                    BlockPos pos=base.above(dy);
+                    if (!free(pos)) continue;
+                    moveTo(pos.getX()+.5, pos.getY(), pos.getZ()+.5, yaw, 0);
+                    yHeadRot=yHeadRotO=yBodyRot=yBodyRotO=yaw;
+                    entityData.set(IN_DUO_INTRO,ketel.inCutscene());
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private boolean free(BlockPos p) {
         if (!level().hasChunkAt(p) || !level().getWorldBorder().isWithinBounds(p) || !level().getBlockState(p.below()).isFaceSturdy(level(), p.below(), net.minecraft.core.Direction.UP))
             return false;

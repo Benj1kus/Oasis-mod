@@ -41,6 +41,18 @@ public abstract class BrotherBoss extends PixelDeathMob {
         if (mate==null || !(level() instanceof ServerLevel world)) return null;
         return world.getEntity(mate) instanceof BrotherBoss b && b.isAlive() ? b : null;
     }
+    protected final boolean needsBrother() {
+        link();
+        return mate==null && !survivor && !counted;
+    }
+
+    protected final boolean addBrother(ServerLevel world, BrotherBoss other) {
+        if (mate!=null || survivor || counted || !world.addFreshEntity(other)) return false;
+        mate=other.getUUID();
+        other.mate=getUUID();
+        return true;
+    }
+
     private void link() {
         if (mate!=null || survivor || counted) return;
         BrotherBoss other=level().getEntitiesOfClass(BrotherBoss.class,getBoundingBox().inflate(48),
