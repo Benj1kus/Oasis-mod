@@ -3,51 +3,67 @@
   "text": "title.oasiso.osirisarena",
   "font": "minecraft:default",
   "position": {
-    "x": 0.17938931,
-    "y": 0.16961837,
-    "scale": 1.54375,
-    "rotation": -1.6875,
+    "x": 0.5,
+    "y": 0.16,
+    "scale": 2.2,
+    "rotation": 0.0,
     "anchor": "top_center",
     "align": "center"
   },
   "style": {
-    "color": "#D7AB01",
-    "gradient": [
-      "#05FFD0",
-      "#19E779"
-    ],
+    "color": "#00FEC9",
+    "gradient": [],
     "outline": {
       "enabled": true,
-      "color": "#2A3A46",
-      "width": 1.2875
+      "color": "#195358",
+      "width": 1.1375
+    },
+    "frame": {
+      "top": true,
+      "bottom": true,
+      "color": "#00DC96",
+      "ends": "spark",
+      "gap": 1,
+      "extension": 8,
+      "icon_size": 16,
+      "tint_icons": true,
+      "top_icon": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/////wAAAAAAAAAAAAAAAAAAAAD/////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP//////////AAAAAP////8AAAAAAAAAAAAAAAAAAAAA/////wAAAAD//////////wAAAAAAAAAAAAAAAAAAAAAAAAAA/////////////////////////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////////wAAAAAAAAAAAAAAAAAAAAD///////////////8AAAAAAAAAAAAAAAAAAAAA////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///////////////8AAAAAAAAAAP////8AAAAAAAAAAAAAAAAAAAAA/////////////////////wAAAAAAAAAAAAAAAAAAAAD/////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//////////8AAAAAAAAAAP//////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD//////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//////////8AAAAAAAAAAAAAAAAAAAAAAAAAAP///////////////wAAAAAAAAAAAAAAAAAAAAD///////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/////AAAAAP///////////////////////////////wAAAAD/////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/////AAAAAAAAAAAAAAAAAAAAAP////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\u003d\u003d",
+      "bottom_icon": ""
+    },
+    "shadow": {
+      "text": true,
+      "frame": true,
+      "color": "#000000",
+      "opacity": 0.6125,
+      "x": 3,
+      "y": 3
     }
   },
   "effects": {
     "enabled": [
-      "wave",
-      "pulse"
+      "wave"
     ],
-    "wave_amplitude": 0.575,
-    "wave_speed": 2.6484375,
-    "wave_frequency": 1.3789062,
-    "shake_strength": 0.175,
-    "pulse_amount": 0.0765625,
-    "pulse_speed": 2.875
+    "wave_amplitude": 0.7375,
+    "wave_speed": 5.0,
+    "wave_frequency": 0.55,
+    "shake_strength": 0.65,
+    "pulse_amount": 0.06,
+    "pulse_speed": 2.0
   },
   "enter": {
-    "preset": "typewriter",
+    "preset": "letter_wave",
     "easing": "out_back",
-    "duration": 35,
-    "distance": 32.727272,
-    "scale": 0.84338844
+    "duration": 38,
+    "distance": 18.0,
+    "scale": 0.72
   },
-  "hold_ticks": 129,
+  "hold_ticks": 55,
   "exit": {
-    "preset": "slide_left",
+    "preset": "fade_up",
     "easing": "in_cubic",
-    "duration": 29,
-    "distance": 29.752066,
-    "scale": 1.3491735
+    "duration": 15,
+    "distance": 14.0,
+    "scale": 0.92
   },
   "trigger": {
     "type": "structure",
@@ -59,7 +75,7 @@
   "sound": {
     "event": "oasiso:boss_spawn",
     "source": "master",
-    "volume": 1.153125,
-    "pitch": 0.85429686
+    "volume": 0.5125,
+    "pitch": 0.82421875
   }
 }
