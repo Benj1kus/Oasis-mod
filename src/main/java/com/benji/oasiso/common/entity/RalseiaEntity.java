@@ -12,7 +12,6 @@ import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.entity.MoverType;
-import net.minecraft.sounds.SoundEvents;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
@@ -63,6 +62,14 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
     }
 
     private static final int READY = 0, ATTACK = 1, ONE = 2, TWO = 3, PREPARE = 4, DASH = 5, BRAKE = 6;
+    private static final int THROW = 7, JUMP = 8, PUNCH = 9, ROTATE = 10, RUN = 11;
+    private static final int NORMAL = 0, COMBO = 1, TOSS = 2, SPIN = 3, STRAFE = 4;
+    private static final int PASSES = 3;
+    private static final double RUN_RADIUS = 8.5, RUN_SPEED = .62;
+    private int passes, arcTicks;
+    private Vec3 arcCenter, arcStart;
+    private static final int THROW_KEY = 13, JUMP_KEY = 13, PUNCH_KEY = 15, RISE_TICKS = 11;
+    private static final float TRACK_DEGREES = 1.3F;
     private static final int MELEE_KEY = 9, SHOT_PERIOD = 1;
     private static final int ONE_START = 25, ONE_END = 67, TWO_START = 15, TWO_END = 56;
     private static final double SPREAD = 1.18;
@@ -70,7 +77,8 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
     private static final EntityDataAccessor<Integer> ACTION =
             SynchedEntityData.defineId(RalseiaEntity.class, EntityDataSerializers.INT);
     private static final RawAnimation[] CLIPS = {IDLE, once("attack"), once("onegun"), once("twogun"),
-            once("prepare"), once("dash"), once("break")};
+            once("prepare"), once("dash"), once("break"), once("break_throw"), once("jump"),
+            once("jump_punch"), once("rotate_attack"), RawAnimation.begin().thenLoop("dash_run")};
     private static RawAnimation once(String clip) {
         return RawAnimation.begin().thenPlayAndHold(clip);
     }
@@ -81,6 +89,9 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
     private Vec3 aim, heading = Vec3.ZERO;
     private double remaining, speed;
     private float facing;
+    private int plan;
+    private boolean aerialLanding;
+    private Vec3 launch, apex, holdPoint;
 
     @Override
     protected void defineSynchedData() {
@@ -102,6 +113,8 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
         cooldown = 21 + random.nextInt(22);
         victim = null;
         aim = null;
+        plan = NORMAL;
+        launch = apex = holdPoint = arcCenter = arcStart = null;
     }
 
     private Vec3 horizontal(Vec3 to) {
@@ -121,6 +134,8 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
     public void tick() {
         super.tick();
         if (level() instanceof ServerLevel world) {
+            if (aerialLanding && onGround() && entityData.get(ACTION) == READY) aerialLanding = false;
+            if (isNoAi() && entityData.get(ACTION) != READY) finish();
             bolts.removeIf(b -> b.advance(world, this));
             if (entityData.get(ACTION) != READY) {
                 setYRot(facing);
@@ -149,8 +164,20 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
             if (cooldown == 0) {
                 victim = p;
                 aim = p.position();
-                begin(range <= REACH ? ATTACK : range <= 21 && random.nextInt(4) == 0
-                        ? PREPARE : random.nextBoolean() ? ONE : TWO);
+                int roll = random.nextInt(12);
+                plan = NORMAL;
+                if (range <= REACH) begin(ATTACK);
+                else if (onGround() && range <= 21 && roll >= 10) {
+                    plan = STRAFE;
+                    passes = 0;
+                    begin(PREPARE);
+                } else if (onGround() && roll < 2) {
+                    plan = SPIN;
+                    begin(JUMP);
+                } else if (onGround() && range <= 21 && roll < 6) {
+                    plan = roll == 2 ? COMBO : roll == 3 ? TOSS : NORMAL;
+                    begin(PREPARE);
+                } else begin(random.nextBoolean() ? ONE : TWO);
             } else if (range > REACH && range < 10 && tickCount >= nextStep) {
                 nextStep = tickCount + 70 + random.nextInt(50);
                 Vec3 back = horizontal(p.position()).scale(-1.7).yRot(random.nextBoolean() ? .88F : -.88F);
@@ -161,22 +188,33 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
         getNavigation().stop();
         int t = ++age;
         if (a == BRAKE) {
-            if (t >= 14) finish();
+            if (t >= 14) {
+                if (plan == STRAFE && passes < PASSES && runTargetValid()) startEntry();
+                else finish();
+            }
             return;
         }
-        if (a == DASH) return;
-        if (victim == null || !victim.isAlive() || victim.level() != level() || !canAttack(victim)) {
+        if (a == DASH || a == RUN) return;
+        if (victim == null || victim.isRemoved() || !victim.isAlive() || victim.level() != level() || !canAttack(victim)) {
             finish();
             return;
         }
-        if (a == ATTACK) {
+        if (a == THROW) {
+            throwStep(t);
+        } else if (a == JUMP || a == PUNCH || a == ROTATE) {
+            airStep(a, t);
+        } else if (a == ATTACK) {
             if (t <= MELEE_KEY) turn(victim.position(), 36);
             if (t == MELEE_KEY && distanceTo(victim) <= REACH && hasLineOfSight(victim))
-                strike(victim, 1.71, .67);
+                strike(victim, 3.42, .67);
             if (t >= 30) finish();
         } else if (a == PREPARE) {
             turn(victim.position(), 30);
             if (t >= 14) {
+                if (plan == STRAFE) {
+                    startEntry();
+                    return;
+                }
                 heading = horizontal(victim.position());
                 remaining = Math.min(22, position().subtract(victim.position()).horizontalDistance() + 1.6);
                 speed = DASH_SPEED;
@@ -188,14 +226,221 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
             if (t < start) {
                 aim = aim.lerp(victim.position(), .28);
                 turn(aim, 18);
+            } else if (t < end && hasLineOfSight(victim)) {
+                Vec3 drift = victim.position().subtract(aim).scale(.075);
+                if (drift.lengthSqr() > .18 * .18) drift = drift.normalize().scale(.18);
+                aim = aim.add(drift);
+                turn(aim, TRACK_DEGREES);
             }
             if (t >= start && t < end && (t - start) % SHOT_PERIOD == 0) {
                 int barrel = ((t - start) / SHOT_PERIOD) % 4;
                 fire(dual ? 4 + barrel : barrel);
                 if (dual) fire(8 + barrel);
-                playSound(SoundEvents.FIREWORK_ROCKET_BLAST, .48F, 1.65F + random.nextFloat() * .18F);
             }
             if (t >= (dual ? 70 : 80)) finish();
+        }
+    }
+
+    private void throwStep(int t) {
+        if (t <= THROW_KEY) turn(victim.position(), 25);
+        if (t == THROW_KEY) {
+            if (distanceToSqr(victim) > 64 || !hasLineOfSight(victim) || victim.isPassenger()) {
+                finish();
+                return;
+            }
+            Vec3 toward = horizontal(victim.position());
+            heading = toward;
+            holdPoint = victim.position().add(0, 10, 0);
+            victim.fallDistance = 0;
+            victim.setDeltaMovement(0, 1.34, 0);
+            victim.hurtMarked = true;
+        }
+        if (t >= 26) {
+            if (plan == COMBO) begin(JUMP);
+            else finish();
+        }
+    }
+
+    private boolean holdPlayer(int elapsed) {
+        if (victim.isPassenger() || victim.isFallFlying() || victim.distanceToSqr(holdPoint) > 16
+                || victim.onGround() || victim.isInWater()) return false;
+        Vec3 anchor = holdPoint.add(0, .16 * Math.sin(elapsed * .32), 0);
+        Vec3 correction = anchor.subtract(victim.position()).scale(.48);
+        if (correction.lengthSqr() > 1 || !level().noCollision(victim, victim.getBoundingBox().move(correction)))
+            return false;
+        victim.fallDistance = 0;
+        victim.setDeltaMovement(correction);
+        victim.hurtMarked = true;
+        return true;
+    }
+
+    private void airStep(int a, int t) {
+        if (plan == COMBO && (a == JUMP || (a == PUNCH && t <= PUNCH_KEY))) {
+            if (!holdPlayer(a == JUMP ? t : t + JUMP_KEY + RISE_TICKS)) {
+                finish();
+                return;
+            }
+        }
+        if (a == JUMP) {
+            if (t < JUMP_KEY) {
+                if (plan == COMBO) turn(victim.position(), 30);
+                return;
+            }
+            if (t == JUMP_KEY) {
+                if (!onGround()) {
+                    finish();
+                    return;
+                }
+                launch = position();
+                apex = plan == SPIN ? launch.add(0, 10, 0) : holdPoint.subtract(heading.scale(1.25)).add(0, 1.9, 0);
+                if (!level().noCollision(this, getBoundingBox().move(apex.subtract(launch)))) {
+                    finish();
+                    return;
+                }
+                aerialLanding = true;
+                RalseiaVolley.crater((ServerLevel)level(), launch, -1);
+            }
+            if (t >= JUMP_KEY + RISE_TICKS) begin(plan == SPIN ? ROTATE : PUNCH);
+        } else if (a == PUNCH) {
+            if (t == PUNCH_KEY && distanceToSqr(victim) < 25 && hasLineOfSight(victim)) {
+                doHurtTarget(victim);
+                if (victim.isAlive()) {
+                    victim.setDeltaMovement(heading.x * 1.05, -2.2, heading.z * 1.05);
+                    victim.hurtMarked = true;
+                    RalseiaLanding.watch(victim);
+                }
+            }
+            if (t >= 25) finish();
+        } else if (a == ROTATE) {
+            if (t >= 5 && t < 60 && (t - 5) % SHOT_PERIOD == 0) {
+                float yaw = facing - (t - 5) * 1080F / 55F;
+                int port = (t - 5) / SHOT_PERIOD % 4;
+                double radius = 5 + 3.6 * (1 + Math.cos((t - 5) * Math.PI / 27.5));
+                for (int hand = 0; hand < 2; hand++) {
+                    Vec3 radial = Vec3.directionFromRotation(0, yaw + (hand == 0 ? 90 : -90));
+                    Vec3 goal = launch.add(radial.scale(radius + random.nextDouble() * 1.6 - .8));
+                    RalseiaBolt.launch((ServerLevel)level(), this, 12 + port + hand * 4, yaw, goal, bolts);
+                }
+            }
+            if (t >= 60) finish();
+        }
+    }
+
+    @Override
+    public boolean causeFallDamage(float distance, float multiplier, net.minecraft.world.damagesource.DamageSource source) {
+        if (aerialLanding) {
+            aerialLanding = false;
+            return false;
+        }
+        return super.causeFallDamage(distance, multiplier, source);
+    }
+
+    private void fly(int action) {
+        setDeltaMovement(Vec3.ZERO);
+        fallDistance = 0;
+        if (action != JUMP) return;
+        double f = (age - JUMP_KEY + 1) / (double)RISE_TICKS;
+        Vec3 next = launch.lerp(apex, f);
+        next = new Vec3(next.x, Mth.lerp(f * (2 - f), launch.y, apex.y), next.z);
+        move(MoverType.SELF, next.subtract(position()));
+        if (distanceToSqr(next) > .05) finish();
+    }
+
+    public boolean runningBurst() {
+        return isAlive() && entityData.get(ACTION) == RUN;
+    }
+
+    private boolean runTargetValid() {
+        return victim != null && victim.isAlive() && !victim.isRemoved() && victim.level() == level()
+                && canAttack(victim) && distanceToSqr(victim) <= 40 * 40;
+    }
+
+    private void startEntry() {
+        Vec3 outward = horizontal(victim.position()).scale(-1);
+        Vec3 entry = victim.position().add(outward.yRot(.78F).scale(RUN_RADIUS));
+        heading = horizontal(entry);
+        remaining = entry.subtract(position()).horizontalDistance();
+        speed = Math.min(DASH_SPEED, remaining / 4);
+        turn(entry, 180);
+        begin(DASH);
+    }
+
+    private void enterArc() {
+        arcCenter = victim.position();
+        arcStart = position().subtract(arcCenter).multiply(1, 0, 1);
+        double r = arcStart.length();
+        if (r < 4 || r > 16) {
+            brakePass(true);
+            return;
+        }
+        arcTicks = (int)Math.ceil(Math.PI * r / RUN_SPEED);
+        aim = victim.position();
+        begin(RUN);
+    }
+
+    private void brakePass(boolean blocked) {
+        passes++;
+        speed = blocked ? 0 : RUN_SPEED * .94;
+        begin(BRAKE);
+    }
+
+    private void runArc() {
+        double f = Math.min(1, age / (double)arcTicks);
+        Vec3 radial = arcStart.yRot((float)(Math.PI * f));
+        Vec3 next = arcCenter.add(radial);
+        Vec3 step = next.subtract(position()).multiply(1, 0, 1);
+        if (step.lengthSqr() > RUN_SPEED * RUN_SPEED * 2.25 || !safeFloor(step)) {
+            brakePass(true);
+            return;
+        }
+        heading = new Vec3(radial.z, 0, -radial.x).normalize();
+        turn(position().add(heading), 35);
+        move(MoverType.SELF, step);
+        if (horizontalCollision) {
+            brakePass(true);
+            return;
+        }
+        if (hasLineOfSight(victim)) {
+            aim = aim.lerp(victim.position(), .17);
+            if ((age - 1) % SHOT_PERIOD == 0) {
+                int shot = (age - 1) / SHOT_PERIOD;
+                // Alternate hands, advancing the four ports independently.
+                fire(20 + (shot % 2) * 4 + (shot / 2) % 4);
+            }
+        }
+        if (age >= arcTicks) brakePass(false);
+    }
+
+    private boolean safeFloor(Vec3 step) {
+        Vec3 foot = position().add(step);
+        var support = new net.minecraft.world.phys.AABB(foot.x - .30, foot.y - 1.35, foot.z - .30,
+                foot.x + .30, foot.y + .05, foot.z + .30);
+        return !level().noCollision(this, support);
+    }
+
+    private void runMotion(int action) {
+        if (!runTargetValid()) {
+            finish();
+            return;
+        }
+        if (action == RUN) {
+            runArc();
+            return;
+        }
+        boolean entry = action == DASH;
+        Vec3 step = heading.scale(entry && remaining <= speed + .05 ? remaining : speed);
+        if (!safeFloor(step)) {
+            if (entry) brakePass(true);
+            else speed = 0;
+            return;
+        }
+        move(MoverType.SELF, step);
+        if (!entry) {
+            speed = horizontalCollision ? 0 : speed * .77;
+        } else {
+            remaining -= step.length();
+            if (horizontalCollision) brakePass(true);
+            else if (remaining < .05 || age >= 16) enterArc();
         }
     }
 
@@ -219,8 +464,15 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
             super.travel(input);
             return;
         }
+        int action = entityData.get(ACTION);
+        if ((action == JUMP && age >= JUMP_KEY) || action == PUNCH || action == ROTATE) {
+            fly(action);
+            return;
+        }
         setDeltaMovement(0, getDeltaMovement().y, 0);
-        if (dashing() || braking()) {
+        if (plan == STRAFE && (action == DASH || action == RUN || action == BRAKE)) {
+            runMotion(action);
+        } else if (dashing() || braking()) {
             boolean rush = dashing();
             Vec3 old = position();
             var box = getBoundingBox();
@@ -230,10 +482,16 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
                 boolean hit = victim != null && victim.level() == level() && canAttack(victim)
                         && box.minmax(getBoundingBox()).inflate(.15).intersects(victim.getBoundingBox())
                         && hasLineOfSight(victim);
-                if (hit) strike(victim, 1.11, .34);
+                if (hit && plan == NORMAL) strike(victim, 1.11, .34);
                 if (hit || horizontalCollision || remaining < .05 || age >= 16) {
-                    speed = horizontalCollision ? 0 : .57;
-                    begin(BRAKE);
+                    if (plan != NORMAL && victim != null && victim.isAlive() && victim.level() == level()
+                            && distanceToSqr(victim) <= 64 && hasLineOfSight(victim)) {
+                        speed = 0;
+                        begin(THROW);
+                    } else {
+                        speed = horizontalCollision ? 0 : .57;
+                        begin(BRAKE);
+                    }
                 }
             } else speed = horizontalCollision ? 0 : speed * .77;
         }

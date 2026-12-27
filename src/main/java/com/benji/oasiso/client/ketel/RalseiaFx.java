@@ -2,6 +2,7 @@ package com.benji.oasiso.client.ketel;
 
 import com.benji.oasiso.common.entity.RalseiaEntity;
 import com.benji.oasiso.common.entity.RalseiaVolley.Cue;
+import com.benji.oasiso.common.entity.RalseiaVolley;
 import net.minecraftforge.event.TickEvent;
 import com.benji.oasiso.client.renderer.NephritisTrailPass;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -46,6 +47,18 @@ public final class RalseiaFx {
     }
 
     private static final Map<RalseiaEntity, Rig> rigs = new WeakHashMap<>();
+
+    private record Flash(Vec3 at, Vec3 axis, int kind, int seed, long start) {
+    }
+
+    private static final Deque<Flash> flashes = new ArrayDeque<>();
+
+    private static void flash(Vec3 point, Vec3 normal, Cue cue, long tick) {
+        if (flashes.size() >= 72) flashes.removeFirst();
+        if (normal.lengthSqr() < .001) normal = new Vec3(0, 1, 0);
+        flashes.addLast(new Flash(point, normal.normalize(), cue.barrel(), cue.id(), tick));
+    }
+
     private static final Map<Integer, Shot> shots = new HashMap<>();
     private static final List<Scar> scars = new ArrayList<>();
     private static final List<Wake> wakes = new ArrayList<>();
@@ -55,6 +68,7 @@ public final class RalseiaFx {
         if (!e.getLevel().isClientSide()) return;
         rigs.clear();
         shots.clear();
+        flashes.clear();
         scars.clear();
         wakes.clear();
     }
@@ -63,15 +77,34 @@ public final class RalseiaFx {
         var level = Minecraft.getInstance().level;
         if (level == null) return;
         long tick = level.getGameTime();
-        if (c.barrel() >= 0) {
-            shots.put(c.id(), new Shot(c, tick));
+        if (c.barrel() == RalseiaVolley.CRATER) {
+            RalseiaCrater.impact(c.point(), c.id());
             return;
         }
-        shots.remove(c.id());
-        if (c.barrel() != -1) return;
+        if (c.barrel() >= 0) {
+            shots.put(c.id(), new Shot(c, tick));
+            Vec3 start = c.point();
+            if (level.getEntity(c.boss()) instanceof RalseiaEntity actor) {
+                Rig rig = rigs.get(actor);
+                int port = c.barrel() < 4 ? c.barrel() : c.barrel() - 4;
+                if (rig != null && tick - rig.seen < 2 && rig.pivots[port] != null) start = rig.pivots[port];
+            }
+            flash(start, c.vector(), c, tick);
+            return;
+        }
+        Shot incoming = shots.remove(c.id());
+        if (c.barrel() == RalseiaVolley.EXPIRE) return;
+        if (c.barrel() == RalseiaVolley.BOUNCE) {
+            shots.put(c.id(), new Shot(c, tick));
+            Vec3 normal = incoming == null ? c.vector() : c.vector().normalize().subtract(incoming.cue.vector().normalize());
+            flash(c.point(), normal, c, tick);
+            return;
+        }
+        flash(c.point(), c.vector(), c, tick);
+        if (c.barrel() == RalseiaVolley.PLAYER || c.vector().lengthSqr() < .1) return;
         Vec3 point = c.point().add(c.vector().scale(.009));
         scars.add(new Scar(point, c.vector(), tick, c.id()));
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < (scars.size() > 12 ? 1 : 3); i++) {
             double a = i * 2.4 + random(c.id()) * 6;
             Vec3 d = new Vec3(Math.sin(a), 0, Math.cos(a));
             PairFx.puff(point, point.add(d.scale(.3)), new Vec3(d.z, 0, -d.x), d.scale(-1), tick, c.id() + 173 * i, i);
@@ -84,11 +117,13 @@ public final class RalseiaFx {
         if (e.phase != TickEvent.Phase.END || mc.level == null || mc.isPaused()) return;
         long now = mc.level.getGameTime();
         shots.values().removeIf(s -> now - s.start >= 34);
+        flashes.removeIf(f -> now - f.start >= 16);
         scars.removeIf(s -> now - s.start >= 38);
         wakes.removeIf(w -> now - w.start >= 9);
         rigs.keySet().removeIf(r -> r.isRemoved());
         for (var entity : mc.level.entitiesForRendering()) {
-            if (!(entity instanceof RalseiaEntity r) || r.isInvisible() || !(r.dashing() || r.braking())) continue;
+            if (!(entity instanceof RalseiaEntity r) || r.isInvisible() || !(r.dashing() || r.braking() || (r.runningBurst() && r.tickCount % 4 == 0)))
+                continue;
             Vec3 old = new Vec3(r.xo, r.yo, r.zo);
             Vec3 delta = r.position().subtract(old).multiply(1, 0, 1);
             if (delta.lengthSqr() < .0001 || delta.lengthSqr() > 36) continue;
@@ -112,6 +147,7 @@ public final class RalseiaFx {
         float t = e.getPartialTick();
         Rig rig = rigs.computeIfAbsent(r, ignored -> new Rig());
         rig.seen = r.level().getGameTime() + (double) t;
+        if (r.dashing()) Arrays.fill(rig.pivots, 0, 8, null);
         PoseStack pose = new PoseStack();
         pose.mulPose(Axis.YP.rotationDegrees(180 - Mth.rotLerp(t, r.yBodyRotO, r.yBodyRot)));
         pose.translate(0, .01, 0);
@@ -139,7 +175,7 @@ public final class RalseiaFx {
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent e) {
-        if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || (shots.isEmpty() && scars.isEmpty() && wakes.isEmpty() && rigs.keySet().stream().noneMatch(RalseiaEntity::dashing)))
+        if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || (shots.isEmpty() && flashes.isEmpty() && scars.isEmpty() && wakes.isEmpty() && rigs.keySet().stream().noneMatch(RalseiaEntity::dashing)))
             return;
         var mc = Minecraft.getInstance();
         if (mc.level == null) return;
@@ -170,18 +206,19 @@ public final class RalseiaFx {
             BufferBuilder b = Tesselator.getInstance().getBuilder();
             b.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
             double now = mc.level.getGameTime() + (double) partial;
+            for (Flash flash : flashes) burst(b, mat, flash, camera, right, up, now);
             for (Shot shot : shots.values()) {
                 Cue c = shot.cue;
                 double age = Math.max(0, now - shot.start);
                 Vec3 muzzle = c.point();
-                if (age < 2 && mc.level.getEntity(c.boss()) instanceof RalseiaEntity actor) {
+                if (c.barrel() >= 0 && age < 2 && mc.level.getEntity(c.boss()) instanceof RalseiaEntity actor) {
                     Rig rig = rigs.get(actor);
                     int port = c.barrel() < 4 ? c.barrel() : c.barrel() - 4;
                     if (rig != null && now - rig.seen < 2 && rig.pivots[port] != null) muzzle = rig.pivots[port];
                 }
                 Vec3 p = muzzle.lerp(c.point(), smooth(age / 2)).add(c.vector().scale(age));
                 Vec3 dir = c.vector().normalize();
-                if (age < 2) flare(b, mat, muzzle.subtract(camera), right, up, age);
+
                 streak(b, mat, p.subtract(camera), dir, right, up, now, false);
             }
             for (var entry : rigs.entrySet()) {
@@ -232,6 +269,74 @@ public final class RalseiaFx {
         return t * t * (3 - 2 * t);
     }
 
+    private static void burst(BufferBuilder b, Matrix4f mat, Flash fx, Vec3 eye, Vec3 right, Vec3 up, double now) {
+        Vec3 p = fx.at.subtract(eye);
+        if (p.lengthSqr() > 64 * 64) return;
+        double age = Math.max(0, now - fx.start);
+        boolean blast = fx.kind == RalseiaVolley.BURST;
+        boolean bounce = fx.kind == RalseiaVolley.BOUNCE;
+        boolean muzzle = fx.kind >= 0;
+        int seed = fx.seed;
+        double t = Math.min(1, age / (blast ? 13 : bounce ? 9 : 6));
+        Vec3 n = fx.axis;
+        Vec3 u = n.cross(Math.abs(n.y) > .85 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0)).normalize();
+        Vec3 v = n.cross(u);
+        if (age < (blast ? 6 : 3)) {
+            double a = age / (blast ? 6 : 3);
+            double radius = (.15 + .85 * (1 - (1 - a) * (1 - a))) * (blast ? 1.32 : bounce ? .53 : .35);
+            Vec3 at = p.add(n.scale(.04 + a * (muzzle ? .54 : .12)));
+            int steps = blast ? 72 : 28;
+            for (int i = 0; i < steps; i++) {
+                double angle = Math.PI * 2 * i / steps;
+                Vec3 spoke = u.scale(Math.cos(angle)).add(v.scale(Math.sin(angle)));
+                dot(b, mat, at.add(spoke.scale(radius)), right, up, blast ? .075 : .041, i % 5 == 0 ? 0xD8FFFF : JADE, 1 - a, i, seed);
+            }
+            flare(b, mat, at, right, up, a * 2);
+        }
+        if (t < 1) {
+            int count = blast ? 25 : bounce ? 13 : muzzle ? 4 : 6;
+            for (int i = 0; i < count; i++) {
+                int key = seed + i * 197;
+                double angle = 2 * Math.PI * random(key);
+                double speed = (.42 + random(key + 1) * .72) * (blast ? 2 : bounce ? 1.42 : .75);
+                Vec3 axis = u.scale(Math.cos(angle)).add(v.scale(Math.sin(angle))).add(n.scale(muzzle ? 2.4 : .26 + random(key + 2) * 1.45)).normalize();
+                double path = speed * (1 - (1 - t) * (1 - t));
+                Vec3 tip = p.add(axis.scale(path)).add(0, -(muzzle ? .02 : .55) * t * t, 0);
+                int tail = blast ? 6 : 4;
+                for (int j = 0; j < tail; j++) {
+                    double k = (double) j / tail;
+                    Vec3 q = tip.subtract(axis.scale(Math.min(path, .052 * j))).add(0, .12 * t * k, 0);
+                    dot(b, mat, q, right, up, (.043 - k * .022) * (blast ? 1.35 : 1), j == 0 ? 0xF1FFFF : j < 3 ? JADE : 0x00AAC0, (1 - t * t) * (1 - k), j, i);
+                }
+            }
+        }
+        if (blast || muzzle) {
+            double f = age / (blast ? 16 : 9);
+            if (f >= 1) return;
+            int clouds = blast ? 5 : 2;
+            for (int i = 0; i < clouds; i++) {
+                double rot = i * 2.4 + random(seed) * 6 + .7 * f;
+                Vec3 drift = u.scale(Math.cos(rot)).add(v.scale(Math.sin(rot)));
+                Vec3 at = p.add(drift.scale((blast ? .83 : .38) * (.16 + f))).add(n.scale(.1 + f * (blast ? .35 : .62))).add(0, f * (blast ? .93 : .45), 0);
+                cloud(b, mat, at, right, up, (blast ? .52 : .26) * (.32 + f), f, seed + i);
+            }
+        }
+    }
+
+    private static void cloud(BufferBuilder b, Matrix4f mat, Vec3 p, Vec3 right, Vec3 up, double size, double t, int seed) {
+        double step = size / 4;
+        for (int y = -4; y <= 4; y++)
+            for (int x = -4; x <= 4; x++) {
+                double r = (x * x + y * y) / 16.;
+                double d = dither(x + seed, y);
+                if (r + .21 * d > 1 || d > 1.2 * (1 - t)) continue;
+                double light = (.72 * y - .31 * x) / 4 + .34 * Math.sqrt(1 - r) + .19 * d;
+                int rgb = light > .77 ? 0xE8FFFC : light > .44 ? 0x89F9E5 : light > .03 ? 0x3BC7BC : 0x257B91;
+                Vec3 q = p.add(right.scale(x * step)).add(up.scale(y * step));
+                dot(b, mat, q, right, up, step * .51, rgb, .66 * (1 - t * t), x + seed, y);
+            }
+    }
+
     private static void flare(BufferBuilder b, Matrix4f mat, Vec3 p, Vec3 right, Vec3 up, double age) {
         double fade = 1 - smooth(age / 2);
         for (int i = -5; i <= 5; i++) {
@@ -243,8 +348,8 @@ public final class RalseiaFx {
     }
 
     private static void streak(BufferBuilder b, Matrix4f mat, Vec3 head, Vec3 dir, Vec3 right, Vec3 up, double now, boolean jet) {
-        int count = jet ? 23 : 12;
-        double step = jet ? .078 : .053;
+        int count = jet ? 23 : 17;
+        double step = jet ? .078 : .061;
         for (int i = count - 1; i >= 0; i--) {
             double t = i / (double) count;
             double w = jet ? 1 - t : Math.min(1, .56 + i * .43) * (1 - t * .88);
@@ -254,7 +359,7 @@ public final class RalseiaFx {
             for (int j = -3; j <= 3; j++) {
                 double edge = Math.abs(j) / 3.;
                 double alpha = (1 - t) * (w * 1.65 - edge + .18 * Math.sin(now + i + j));
-                double size = jet ? .085 : .044;
+                double size = jet ? .085 : .052;
                 Vec3 p = center.add(up.scale(size * j));
                 dot(b, mat, p, right, up, size * .63, JADE, alpha, i, j);
                 if (j != 0)

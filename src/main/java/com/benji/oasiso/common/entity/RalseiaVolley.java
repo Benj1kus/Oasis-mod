@@ -35,6 +35,16 @@ public final class RalseiaVolley {
         });
     }
 
+    public static final int BLOCK = -1, PLAYER = -2, CRATER = -3, BOUNCE = -4, BURST = -5, EXPIRE = -6;
+
+    static void crater(net.minecraft.server.level.ServerLevel level, Vec3 pos, int shaken) {
+        Cue event = new Cue(-1, shaken, CRATER, pos, Vec3.ZERO);
+        for (var player : level.players()) {
+            if (player.distanceToSqr(pos) <= 64 * 64)
+                CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), event);
+        }
+    }
+
     static void send(RalseiaEntity boss, int id, int barrel, Vec3 point, Vec3 vector) {
         CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(() -> boss), new Cue(boss.getId(), id, barrel, point, vector));
     }
