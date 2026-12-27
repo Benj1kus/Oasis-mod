@@ -10,12 +10,16 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.player.Player;
+import net.minecraftforge.common.ToolActions;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.*;
 
 import java.util.List;
 
 final class RalseiaBolt {
+    private static final float SHIELD_CHANCE = .80F;
+    private int lastShield = -1;
+    private int ignoreUntil;
     private static final float SPECIAL_CHANCE = .30F;
     private static final double BLAST_RADIUS = 1.65;
     private static final double HIT_RADIUS = .30;
@@ -77,11 +81,15 @@ final class RalseiaBolt {
 
     boolean advance(ServerLevel world, RalseiaEntity boss) {
         if (++age == 1) return false;
+        if (age > 34) {
+            RalseiaVolley.send(boss, id, RalseiaVolley.EXPIRE, pos, Vec3.ZERO);
+            return true;
+        }
         BlockHitResult block = clip(world, boss, pos, pos.add(velocity));
         Vec3 end = block.getLocation();
         Player target = null;
         for (Player p : world.getEntitiesOfClass(Player.class, new AABB(pos, end).inflate(HIT_RADIUS + .03))) {
-            if (!p.isAlive() || p.isSpectator() || p.isCreative() || boss.isAlliedTo(p)) continue;
+            if (immune(p) || !p.isAlive() || p.isSpectator() || p.isCreative() || boss.isAlliedTo(p)) continue;
             AABB hit = p.getBoundingBox().inflate(HIT_RADIUS);
             Vec3 q = hit.contains(pos) ? pos : hit.clip(pos, end).orElse(null);
             if (q != null) {
@@ -90,6 +98,7 @@ final class RalseiaBolt {
             }
         }
         if (target != null) {
+            if (deflect(world, boss, target, end)) return false;
             if (explosive) burst(world, boss, end, Vec3.ZERO, target);
             else {
                 hit(world, boss, target, DAMAGE);
@@ -100,8 +109,30 @@ final class RalseiaBolt {
         }
         if (block.getType() == HitResult.Type.BLOCK && wall(world, boss, block)) return true;
         if (block.getType() != HitResult.Type.BLOCK) pos = end;
-        if (age < 34) return false;
-        RalseiaVolley.send(boss, id, RalseiaVolley.EXPIRE, pos, Vec3.ZERO);
+        return false;
+    }
+
+    private boolean immune(Player p) {
+        return (p.getId() == lastShield && age <= ignoreUntil)
+                || (p instanceof net.minecraft.server.level.ServerPlayer sp
+                && com.benji.oasiso.common.queen.QueenDuel.held(sp));
+    }
+
+    private boolean deflect(ServerLevel world, RalseiaEntity boss, Player player, Vec3 contact) {
+        if (!player.isBlocking() || !player.getUseItem().canPerformAction(ToolActions.SHIELD_BLOCK))
+            return false;
+        Vec3 normal = player.getLookAngle();
+        double incidence = velocity.dot(normal);
+        if (incidence >= 0 || world.random.nextFloat() >= SHIELD_CHANCE) return false;
+        Vec3 reflected = velocity.subtract(normal.scale(2 * incidence));
+        velocity = new Vec3(reflected.x, Math.max(.18, reflected.y), reflected.z)
+                .normalize().scale(velocity.length() * .87);
+        pos = contact.add(velocity.normalize().scale(.04));
+        lastShield = player.getId();
+        ignoreUntil = age + 2;
+        world.playSound(null, contact.x, contact.y, contact.z, SoundEvents.SHIELD_BLOCK,
+                SoundSource.PLAYERS, .72F, 1.42F + world.random.nextFloat() * .2F);
+        RalseiaVolley.send(boss, id, RalseiaVolley.BOUNCE, pos, velocity);
         return true;
     }
 
@@ -130,7 +161,7 @@ final class RalseiaBolt {
         Vec3 center = at.add(n.scale(.04));
         if (direct != null) hit(world, boss, direct, DAMAGE);
         for (Player p : world.getEntitiesOfClass(Player.class, new AABB(center, center).inflate(BLAST_RADIUS))) {
-            if (p == direct || !p.isAlive() || p.isSpectator() || p.isCreative() || boss.isAlliedTo(p)) continue;
+            if (p == direct || immune(p) || !p.isAlive() || p.isSpectator() || p.isCreative() || boss.isAlliedTo(p)) continue;
             AABB box = p.getBoundingBox();
             Vec3 closest = new Vec3(Math.max(box.minX, Math.min(box.maxX, center.x)),
                     Math.max(box.minY, Math.min(box.maxY, center.y)),

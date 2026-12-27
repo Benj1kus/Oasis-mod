@@ -1,6 +1,9 @@
 package com.benji.oasiso.client.soulcast;
 
 import com.benji.oasiso.common.entity.ScarabQueenEntity;
+import com.benji.oasiso.common.entity.RalseiaEntity;
+import net.minecraft.world.entity.monster.Monster;
+import software.bernie.geckolib.event.GeoRenderEvent;
 import com.benji.oasiso.common.queen.DuelNetwork;
 import com.benji.oasiso.common.queen.QueenDuel;
 import com.benji.oasiso.mixin.client.BondCameraAccess;
@@ -82,9 +85,16 @@ public final class QueenDuelClient {
             return mc.level.getGameTime() - since + mc.getFrameTime();
         }
 
+        boolean ralseia() {
+            var level = Minecraft.getInstance().level;
+            return level != null && level.getEntity(queen) instanceof RalseiaEntity;
+        }
+
         float release() {
             if (phase != SUCCESS && phase != FAILURE) return 0;
-            return ease((age() - (phase == SUCCESS ? QueenDuel.WIN_TICKS : QueenDuel.LOSS_TICKS)) / QueenDuel.CAMERA_OUT);
+            int duration = ralseia() ? (phase == SUCCESS ? QueenDuel.RALSEIA_WIN : QueenDuel.RALSEIA_LOSS)
+                    : (phase == SUCCESS ? QueenDuel.WIN_TICKS : QueenDuel.LOSS_TICKS);
+            return ease((age() - duration) / QueenDuel.CAMERA_OUT);
         }
 
         float lens() {
@@ -96,6 +106,7 @@ public final class QueenDuelClient {
         }
 
         boolean hideLocalBody() {
+            if (ralseia()) return BondClient.firstPerson(Minecraft.getInstance()) || lens() > 0;
             return phase == MASH || phase == SUCCESS || phase == FAILURE;
         }
 
@@ -117,7 +128,7 @@ public final class QueenDuelClient {
         View v = VIEWS.get(m.player());
         if (m.phase() == END) {
             if (v == null || v.token != m.token()) return;
-            if (v == local() && v.phase == FAILURE) fadeAt = now;
+            if (v == local() && (v.phase == FAILURE || (v.ralseia() && v.phase == SUCCESS))) fadeAt = now;
             VIEWS.remove(m.player());
             return;
         }
@@ -126,7 +137,9 @@ public final class QueenDuelClient {
             VIEWS.put(m.player(), v);
         }
         if ((m.phase() == SUCCESS || m.phase() == FAILURE) && v == local() && Double.isNaN(v.impactAt))
-            v.impactAt = now + (double) mc.getFrameTime() - m.age() + (m.phase() == FAILURE ? LOSS_HIT : 0);
+            v.impactAt = now + (double) mc.getFrameTime() - m.age() + (v.ralseia()
+                    ? (m.phase() == FAILURE ? QueenDuel.RALSEIA_LOSS_HIT : QueenDuel.RALSEIA_WIN_HIT)
+                    : (m.phase() == FAILURE ? LOSS_HIT : 0));
         v.phase = m.phase();
         v.since = now - m.age();
     }
@@ -148,7 +161,8 @@ public final class QueenDuelClient {
     public static void leave(EntityLeaveLevelEvent e) {
         if (!e.getLevel().isClientSide()) return;
         if (e.getEntity() instanceof AbstractClientPlayer p) VIEWS.remove(p.getId());
-        if (e.getEntity() instanceof ScarabQueenEntity q) VIEWS.values().removeIf(v -> v.queen == q.getId());
+        if (e.getEntity() instanceof ScarabQueenEntity || e.getEntity() instanceof RalseiaEntity)
+            VIEWS.values().removeIf(v -> v.queen == e.getEntity().getId());
     }
 
     @SubscribeEvent
@@ -228,10 +242,16 @@ public final class QueenDuelClient {
         }
     }
 
-    public static void capture(ScarabQueenEntity queen, GeoBone bone) {
+    @SubscribeEvent
+    public static void captureRalseia(GeoRenderEvent.Entity.Post e) {
+        if (e.getEntity() instanceof RalseiaEntity r && local() != null)
+            e.getModel().getBone("camera").ifPresent(bone -> capture(r, bone));
+    }
+
+    public static void capture(Monster queen, GeoBone bone) {
         View v = local();
         if (v == null || v.queen != queen.getId() || v.lens() == 0 || v.release() > 0) return;
-        if (v.phase == MASH && v.age() < 4) return;
+        if (!v.ralseia() && v.phase == MASH && v.age() < 4) return;
         PoseStack pose = new PoseStack();
         SoulPlayerVisual.applyParents(pose, bone);
         RenderUtils.translateToPivotPoint(pose, bone);
@@ -256,11 +276,13 @@ public final class QueenDuelClient {
         Vec3 body = mc.player.getPosition(partial);
         Vec3 view = body.add(eye.x, Math.max(.16, eye.y), eye.z);
         float mount = v.lens();
-        if (mount > 0 && mc.level.getEntity(v.queen) instanceof ScarabQueenEntity queen) {
+        if (mount > 0 && mc.level.getEntity(v.queen) instanceof Monster queen) {
             float heading = Mth.rotLerp(partial, queen.yRotO, queen.getYRot());
             Vec3 base = queen.getPosition(partial);
             Matrix4f track = new Matrix4f().rotateY((180 - heading) * Mth.DEG_TO_RAD);
-            if (v.bone == null) track.translate(0, 0, -60F / 16).rotateY(-Mth.PI).rotateX(40 * Mth.DEG_TO_RAD);
+            if (v.bone == null && v.ralseia())
+                track.translate(5F/16, 3F/16, -30F/16).rotateZYX(10*Mth.DEG_TO_RAD, -Mth.PI, 57*Mth.DEG_TO_RAD);
+            else if (v.bone == null) track.translate(0, 0, -60F / 16).rotateY(-Mth.PI).rotateX(40 * Mth.DEG_TO_RAD);
             else track.mul(v.bone);
             var offset = track.transformPosition(new Vector3f());
             var look = track.transformDirection(new Vector3f(0, 0, -1)).normalize();
@@ -338,7 +360,10 @@ public final class QueenDuelClient {
                 g.fill(0, 0, w, yPad, 0xFF000000);
                 g.fill(0, h - yPad, w, h, 0xFF000000);
             }
-            if (v.phase == FAILURE) black = ease((v.age() - LOSS_HIT - 2) / 6F);
+            if (v.ralseia() && (v.phase == SUCCESS || v.phase == FAILURE)) {
+                float start = v.phase == SUCCESS ? QueenDuel.RALSEIA_WIN - 6 : QueenDuel.RALSEIA_LOSS_HIT + 1;
+                black = ease((v.age() - start) / 6F);
+            } else if (v.phase == FAILURE) black = ease((v.age() - LOSS_HIT - 2) / 6F);
             if (v.prompt()) {
                 long ms = Util.getMillis() - v.pressed;
                 double kick = Math.max(0, 1 - ms / 160.);

@@ -1,7 +1,8 @@
 package com.benji.oasiso.client.renderer;
 
 import com.benji.oasiso.client.layer.GlowmaskLayer;
-import com.benji.oasiso.common.entity.PixelDeathMob;
+import com.benji.oasiso.common.entity.PixelDissolve;
+import net.minecraft.world.entity.LivingEntity;
 import com.benji.oasiso.client.light.OasisoLocalLights;
 import net.minecraft.resources.ResourceLocation;
 import software.bernie.geckolib.model.GeoModel;
@@ -19,7 +20,7 @@ import software.bernie.geckolib.cache.object.*;
 import java.lang.Math;
 import java.util.WeakHashMap;
 
-public class PixelBossRenderer<T extends PixelDeathMob> extends EmotionOutlineRenderer<T> {
+public class PixelBossRenderer<T extends LivingEntity & PixelDissolve> extends EmotionOutlineRenderer<T> {
     private record Emission(int tick, float progress) {
     }
 
@@ -59,9 +60,19 @@ public class PixelBossRenderer<T extends PixelDeathMob> extends EmotionOutlineRe
         return .97F * e.visibility(t);
     }
 
+    private float dissolve(T entity, float partial) {
+        return Math.min(1F, (entity.deathTime + partial) / entity.pixelDeathTicks() * 1.32F);
+    }
+
+    private float opacity(T entity, float partial) {
+        if (!entity.isDeadOrDying()) return entity.visibility(partial);
+        float t = dissolve(entity, partial);
+        return 1 - t * t * (3 - 2 * t);
+    }
+
     @Override
     public Color getRenderColor(T e, float t, int light) {
-        return Color.ofRGBA(1F, 1F, 1F, e.opacity(t));
+        return Color.ofRGBA(1F, 1F, 1F, opacity(e, t));
     }
 
     @Override
@@ -77,14 +88,14 @@ public class PixelBossRenderer<T extends PixelDeathMob> extends EmotionOutlineRe
 
     @Override
     public void render(T entity, float yaw, float partial, PoseStack pose, MultiBufferSource source, int light) {
-        shadowRadius = radius * entity.opacity(partial);
+        shadowRadius = radius * opacity(entity, partial);
         if (!entity.isDeadOrDying()) {
             super.render(entity, yaw, partial, pose, source, light);
             return;
         }
         drawing = entity;
         faceIndex = emitted = 0;
-        progress = Math.min(1, entity.deathProgress(partial) * 1.32F);
+        progress = dissolve(entity, partial);
         rootInverse = new Matrix4f(pose.last().pose()).invert();
         Emission last = emissions.get(entity);
         previousProgress = last == null ? 0 : last.progress;

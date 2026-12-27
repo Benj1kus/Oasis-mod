@@ -2,10 +2,12 @@ package com.benji.oasiso.client.sound;
 
 import com.benji.oasiso.ModSounds;
 import com.benji.oasiso.Oasiso;
+import com.benji.oasiso.common.entity.RalseiaEntity;
 import com.benji.oasiso.common.entity.ScarabQueenEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraftforge.api.distmarker.Dist;
@@ -38,12 +40,26 @@ public final class ScarabQueenMusic {
         }
         if (world == null || mc.player == null || mc.isPaused()) return;
 
-        boolean audible = false;
+        SoundEvent wanted = null;
+        double nearest = RADIUS * RADIUS;
         if (mc.player.isAlive() && mc.options.getSoundSourceVolume(SoundSource.MASTER) > 0F && mc.options.getSoundSourceVolume(SoundSource.MUSIC) > 0F) {
             for (var entity : world.entitiesForRendering()) {
-                if (entity instanceof ScarabQueenEntity queen && queen.showMiniBossHealthBar() && mc.player.distanceToSqr(queen) < RADIUS * RADIUS) {
-                    audible = true;
+                SoundEvent music;
+                if (entity instanceof ScarabQueenEntity queen && queen.showMiniBossHealthBar()) {
+                    music = ModSounds.SCARABQ_THEME.get();
+                } else if (entity instanceof RalseiaEntity boss && boss.tickCount >= 5 && boss.showMiniBossHealthBar()) {
+                    music = ModSounds.RALSEIA_THEME.get();
+                } else continue;
+
+                double distance = mc.player.distanceToSqr(entity);
+                if (distance >= RADIUS * RADIUS) continue;
+                if (track != null && track.music == music) {
+                    wanted = music;
                     break;
+                }
+                if (distance < nearest) {
+                    nearest = distance;
+                    wanted = music;
                 }
             }
         }
@@ -51,24 +67,26 @@ public final class ScarabQueenMusic {
         if (track != null && (track.isStopped() || (--checkIn <= 0 && !mc.getSoundManager().isActive(track)))) {
             track = null;
         }
-        if (audible && track == null) {
-            track = new Theme();
+        if (wanted != null && track == null) {
+            track = new Theme(wanted);
             checkIn = 40;
             mc.getSoundManager().play(track);
         }
         if (track != null) {
-            track.audible = audible;
+            track.audible = track.music == wanted;
             if (checkIn <= 0) checkIn = 20;
             mc.getMusicManager().stopPlaying();
         }
     }
 
     private static final class Theme extends AbstractTickableSoundInstance {
+        private final SoundEvent music;
         private boolean audible = true;
         private double gain;
 
-        Theme() {
-            super(ModSounds.SCARABQ_THEME.get(), SoundSource.MUSIC, RandomSource.create());
+        Theme(SoundEvent music) {
+            super(music, SoundSource.MUSIC, RandomSource.create());
+            this.music = music;
             relative = true;
             attenuation = Attenuation.NONE;
             x = y = z = 0;

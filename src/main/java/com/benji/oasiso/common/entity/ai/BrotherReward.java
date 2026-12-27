@@ -3,6 +3,7 @@ package com.benji.oasiso.common.entity.ai;
 import com.benji.oasiso.Oasiso;
 import com.benji.oasiso.common.entity.BrotherBoss;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -16,6 +17,10 @@ public final class BrotherReward {
     private static final ResourceLocation LOOT = ResourceLocation.fromNamespaceAndPath(Oasiso.MODID, "chests/ketel_betel_barrel");
 
     public static void finish(ServerLevel level, BrotherBoss boss) {
+        finish(level, boss, LOOT);
+    }
+
+    public static void finish(ServerLevel level, LivingEntity boss, ResourceLocation loot) {
         spawnDeathExplosion(level, boss);
         BlockPos pos = findPlace(level, boss);
         if (pos == null) {
@@ -30,14 +35,14 @@ public final class BrotherReward {
         if (pos == null || !level.setBlock(pos, Blocks.BARREL.defaultBlockState(), 3)) {
             var stack = new net.minecraft.world.item.ItemStack(Blocks.BARREL);
             var tag = new net.minecraft.nbt.CompoundTag();
-            tag.putString("LootTable", LOOT.toString());
+            tag.putString("LootTable", loot.toString());
             tag.putLong("LootTableSeed", level.random.nextLong());
             net.minecraft.world.item.BlockItem.setBlockEntityData(stack, net.minecraft.world.level.block.entity.BlockEntityType.BARREL, tag);
             boss.spawnAtLocation(stack);
             return;
         }
         if (level.getBlockEntity(pos) instanceof BarrelBlockEntity barrel) {
-            barrel.setLootTable(LOOT, level.random.nextLong());
+            barrel.setLootTable(loot, level.random.nextLong());
             barrel.setChanged();
         }
     }
@@ -46,7 +51,7 @@ public final class BrotherReward {
         return !level.isOutsideBuildHeight(p) && level.hasChunkAt(p) && level.getWorldBorder().isWithinBounds(p) && level.getBlockEntity(p) == null && level.getBlockState(p).canBeReplaced();
     }
 
-    private static BlockPos findPlace(ServerLevel level, BrotherBoss boss) {
+    private static BlockPos findPlace(ServerLevel level, LivingEntity boss) {
         int top = Math.min(level.getMaxBuildHeight() - 2, Mth.floor(boss.getY()));
         int bx = Mth.floor(boss.getX()), bz = Mth.floor(boss.getZ());
         for (int radius = 0; radius <= 4; radius++)
@@ -63,7 +68,7 @@ public final class BrotherReward {
         return null;
     }
 
-    private static void spawnDeathExplosion(ServerLevel level, BrotherBoss boss) {
+    private static void spawnDeathExplosion(ServerLevel level, LivingEntity boss) {
         double x = boss.getX();
         double y = boss.getY() + boss.getBbHeight() * 0.48D;
         double z = boss.getZ();

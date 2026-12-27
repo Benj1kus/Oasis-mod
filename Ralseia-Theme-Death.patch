@@ -1,0 +1,429 @@
+diff --git a/src/main/java/com/benji/oasiso/client/renderer/PixelBossRenderer.java b/src/main/java/com/benji/oasiso/client/renderer/PixelBossRenderer.java
+index 9d3112e..ec764cc 100644
+--- a/src/main/java/com/benji/oasiso/client/renderer/PixelBossRenderer.java
++++ b/src/main/java/com/benji/oasiso/client/renderer/PixelBossRenderer.java
+@@ -1,7 +1,8 @@
+ package com.benji.oasiso.client.renderer;
+ 
+ import com.benji.oasiso.client.layer.GlowmaskLayer;
+-import com.benji.oasiso.common.entity.PixelDeathMob;
++import com.benji.oasiso.common.entity.PixelDissolve;
++import net.minecraft.world.entity.LivingEntity;
+ import com.benji.oasiso.client.light.OasisoLocalLights;
+ import net.minecraft.resources.ResourceLocation;
+ import software.bernie.geckolib.model.GeoModel;
+@@ -19,7 +20,7 @@ import software.bernie.geckolib.cache.object.*;
+ import java.lang.Math;
+ import java.util.WeakHashMap;
+ 
+-public class PixelBossRenderer<T extends PixelDeathMob> extends EmotionOutlineRenderer<T> {
++public class PixelBossRenderer<T extends LivingEntity & PixelDissolve> extends EmotionOutlineRenderer<T> {
+     private record Emission(int tick, float progress) {
+     }
+ 
+@@ -59,9 +60,19 @@ public class PixelBossRenderer<T extends PixelDeathMob> extends EmotionOutlineRe
+         return .97F * e.visibility(t);
+     }
+ 
++    private float dissolve(T entity, float partial) {
++        return Math.min(1F, (entity.deathTime + partial) / entity.pixelDeathTicks() * 1.32F);
++    }
++
++    private float opacity(T entity, float partial) {
++        if (!entity.isDeadOrDying()) return entity.visibility(partial);
++        float t = dissolve(entity, partial);
++        return 1 - t * t * (3 - 2 * t);
++    }
++
+     @Override
+     public Color getRenderColor(T e, float t, int light) {
+-        return Color.ofRGBA(1F, 1F, 1F, e.opacity(t));
++        return Color.ofRGBA(1F, 1F, 1F, opacity(e, t));
+     }
+ 
+     @Override
+@@ -77,14 +88,14 @@ public class PixelBossRenderer<T extends PixelDeathMob> extends EmotionOutlineRe
+ 
+     @Override
+     public void render(T entity, float yaw, float partial, PoseStack pose, MultiBufferSource source, int light) {
+-        shadowRadius = radius * entity.opacity(partial);
++        shadowRadius = radius * opacity(entity, partial);
+         if (!entity.isDeadOrDying()) {
+             super.render(entity, yaw, partial, pose, source, light);
+             return;
+         }
+         drawing = entity;
+         faceIndex = emitted = 0;
+-        progress = Math.min(1, entity.deathProgress(partial) * 1.32F);
++        progress = dissolve(entity, partial);
+         rootInverse = new Matrix4f(pose.last().pose()).invert();
+         Emission last = emissions.get(entity);
+         previousProgress = last == null ? 0 : last.progress;
+diff --git a/src/main/java/com/benji/oasiso/client/renderer/RalseiaRenderer.java b/src/main/java/com/benji/oasiso/client/renderer/RalseiaRenderer.java
+index aef7493..8e9b58d 100644
+--- a/src/main/java/com/benji/oasiso/client/renderer/RalseiaRenderer.java
++++ b/src/main/java/com/benji/oasiso/client/renderer/RalseiaRenderer.java
+@@ -1,19 +1,13 @@
+ package com.benji.oasiso.client.renderer;
+ 
+-import com.benji.oasiso.client.layer.GlowmaskLayer;
+-import com.benji.oasiso.client.light.BoneLightEntityRenderer;
+ import com.benji.oasiso.client.model.RalseiaModel;
+-import com.benji.oasiso.common.entity.CowritEntity;
+ import com.benji.oasiso.common.entity.RalseiaEntity;
+ import net.minecraft.client.renderer.culling.Frustum;
+ import net.minecraft.client.renderer.entity.EntityRendererProvider;
+-import software.bernie.geckolib.renderer.GeoEntityRenderer;
+ 
+-public class RalseiaRenderer extends BoneLightEntityRenderer<RalseiaEntity> {
++public class RalseiaRenderer extends PixelBossRenderer<RalseiaEntity> {
+     public RalseiaRenderer(EntityRendererProvider.Context renderManager) {
+-        super(renderManager, new RalseiaModel());
+-        this.shadowRadius = 0.5f;
+-        addRenderLayer(new GlowmaskLayer<>(this));
++        super(renderManager, new RalseiaModel(), 0.5F);
+     }
+ 
+     @Override
+diff --git a/src/main/java/com/benji/oasiso/client/sound/ScarabQueenMusic.java b/src/main/java/com/benji/oasiso/client/sound/ScarabQueenMusic.java
+index cecb407..95360ff 100644
+--- a/src/main/java/com/benji/oasiso/client/sound/ScarabQueenMusic.java
++++ b/src/main/java/com/benji/oasiso/client/sound/ScarabQueenMusic.java
+@@ -2,10 +2,12 @@ package com.benji.oasiso.client.sound;
+ 
+ import com.benji.oasiso.ModSounds;
+ import com.benji.oasiso.Oasiso;
++import com.benji.oasiso.common.entity.RalseiaEntity;
+ import com.benji.oasiso.common.entity.ScarabQueenEntity;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.multiplayer.ClientLevel;
+ import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
++import net.minecraft.sounds.SoundEvent;
+ import net.minecraft.sounds.SoundSource;
+ import net.minecraft.util.RandomSource;
+ import net.minecraftforge.api.distmarker.Dist;
+@@ -38,37 +40,55 @@ public final class ScarabQueenMusic {
+         }
+         if (world == null || mc.player == null || mc.isPaused()) return;
+ 
+-        boolean audible = false;
++        SoundEvent wanted = null;
++        double nearest = RADIUS * RADIUS;
+         if (mc.player.isAlive() && mc.options.getSoundSourceVolume(SoundSource.MASTER) > 0F && mc.options.getSoundSourceVolume(SoundSource.MUSIC) > 0F) {
+             for (var entity : world.entitiesForRendering()) {
+-                if (entity instanceof ScarabQueenEntity queen && queen.showMiniBossHealthBar() && mc.player.distanceToSqr(queen) < RADIUS * RADIUS) {
+-                    audible = true;
++                SoundEvent music;
++                if (entity instanceof ScarabQueenEntity queen && queen.showMiniBossHealthBar()) {
++                    music = ModSounds.SCARABQ_THEME.get();
++                } else if (entity instanceof RalseiaEntity boss && boss.tickCount >= 5 && boss.showMiniBossHealthBar()) {
++                    // Wait for the intro state to reach a newly tracking client.
++                    music = ModSounds.RALSEIA_THEME.get();
++                } else continue;
++
++                double distance = mc.player.distanceToSqr(entity);
++                if (distance >= RADIUS * RADIUS) continue;
++                // Keep the current theme while its boss is nearby, even if the two arenas overlap.
++                if (track != null && track.music == music) {
++                    wanted = music;
+                     break;
+                 }
++                if (distance < nearest) {
++                    nearest = distance;
++                    wanted = music;
++                }
+             }
+         }
+ 
+         if (track != null && (track.isStopped() || (--checkIn <= 0 && !mc.getSoundManager().isActive(track)))) {
+             track = null;
+         }
+-        if (audible && track == null) {
+-            track = new Theme();
++        if (wanted != null && track == null) {
++            track = new Theme(wanted);
+             checkIn = 40;
+             mc.getSoundManager().play(track);
+         }
+         if (track != null) {
+-            track.audible = audible;
++            track.audible = track.music == wanted;
+             if (checkIn <= 0) checkIn = 20;
+             mc.getMusicManager().stopPlaying();
+         }
+     }
+ 
+     private static final class Theme extends AbstractTickableSoundInstance {
++        private final SoundEvent music;
+         private boolean audible = true;
+         private double gain;
+ 
+-        Theme() {
+-            super(ModSounds.SCARABQ_THEME.get(), SoundSource.MUSIC, RandomSource.create());
++        Theme(SoundEvent music) {
++            super(music, SoundSource.MUSIC, RandomSource.create());
++            this.music = music;
+             relative = true;
+             attenuation = Attenuation.NONE;
+             x = y = z = 0;
+diff --git a/src/main/java/com/benji/oasiso/common/entity/PixelDeathMob.java b/src/main/java/com/benji/oasiso/common/entity/PixelDeathMob.java
+index a93ba58..f0e8422 100644
+--- a/src/main/java/com/benji/oasiso/common/entity/PixelDeathMob.java
++++ b/src/main/java/com/benji/oasiso/common/entity/PixelDeathMob.java
+@@ -3,49 +3,17 @@ package com.benji.oasiso.common.entity;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.world.entity.*;
+ import net.minecraft.world.level.Level;
+-import software.bernie.geckolib.animatable.GeoEntity;
+ 
+-public abstract class PixelDeathMob extends PathfinderMob implements GeoEntity, GlowmaskEntity {
++public abstract class PixelDeathMob extends PathfinderMob implements PixelDissolve {
+     protected PixelDeathMob(EntityType<? extends PathfinderMob> type, Level level) {
+         super(type, level);
+     }
+ 
+-    public int pixelDeathTicks() {
+-        return 34;
+-    }
+-
+-    public int pixelColor() {
+-        return 0x00FFBB;
+-    }
+-
+-    public boolean flameOutline() {
+-        return false;
+-    }
+-
+-    public float visibility(float partial) {
+-        return 1;
+-    }
+-
+-    public float deathProgress(float partial) {
+-        return isDeadOrDying() ? Math.min(1, (deathTime + partial) / pixelDeathTicks()) : 0;
+-    }
+-
+-    public final float opacity(float partial) {
+-        if (!isDeadOrDying()) return visibility(partial);
+-        float t = Math.min(1, deathProgress(partial) * 1.32F);
+-        return 1 - t * t * (3 - 2 * t);
+-    }
+-
+     protected void afterDissolve(ServerLevel world) {
+     }
+ 
+     @Override
+     protected void tickDeath() {
+-        deathTime++;
+-        setDeltaMovement(0, 0, 0);
+-        if (deathTime >= pixelDeathTicks() && !isRemoved() && level() instanceof ServerLevel world) {
+-            afterDissolve(world);
+-            remove(RemovalReason.KILLED);
+-        }
++        PixelDissolve.tick(this, this::afterDissolve);
+     }
+ }
+diff --git a/src/main/java/com/benji/oasiso/common/entity/PixelDissolve.java b/src/main/java/com/benji/oasiso/common/entity/PixelDissolve.java
+new file mode 100644
+index 0000000..8bbd993
+--- /dev/null
++++ b/src/main/java/com/benji/oasiso/common/entity/PixelDissolve.java
+@@ -0,0 +1,26 @@
++package com.benji.oasiso.common.entity;
++
++import net.minecraft.server.level.ServerLevel;
++import net.minecraft.world.entity.Entity;
++import net.minecraft.world.entity.LivingEntity;
++import software.bernie.geckolib.animatable.GeoEntity;
++
++import java.util.function.Consumer;
++
++/** Shared by bosses with different vanilla base classes. */
++public interface PixelDissolve extends GeoEntity, GlowmaskEntity {
++    default int pixelDeathTicks() { return 34; }
++    default int pixelColor() { return 0x00FFBB; }
++    default boolean flameOutline() { return false; }
++    default float visibility(float partial) { return 1; }
++
++    static <T extends LivingEntity & PixelDissolve> void tick(T boss, Consumer<ServerLevel> afterDissolve) {
++        boss.deathTime++;
++        boss.setDeltaMovement(0, 0, 0);
++        if (boss.deathTime >= boss.pixelDeathTicks() && !boss.isRemoved()
++                && boss.level() instanceof ServerLevel world) {
++            afterDissolve.accept(world);
++            boss.remove(Entity.RemovalReason.KILLED);
++        }
++    }
++}
+diff --git a/src/main/java/com/benji/oasiso/common/entity/RalseiaEntity.java b/src/main/java/com/benji/oasiso/common/entity/RalseiaEntity.java
+index 4a50c84..85a7ce6 100644
+--- a/src/main/java/com/benji/oasiso/common/entity/RalseiaEntity.java
++++ b/src/main/java/com/benji/oasiso/common/entity/RalseiaEntity.java
+@@ -1,6 +1,8 @@
+ package com.benji.oasiso.common.entity;
+ 
++import com.benji.oasiso.ModSounds;
+ import com.benji.oasiso.Oasiso;
++import com.benji.oasiso.common.entity.ai.BrotherReward;
+ import com.benji.oasiso.common.cutscene.CutsceneActor;
+ import com.benji.oasiso.common.cutscene.CutsceneServer;
+ import com.benji.oasiso.common.queen.QueenDuel;
+@@ -24,14 +26,13 @@ import net.minecraft.world.entity.ai.goal.FloatGoal;
+ import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
+ import net.minecraft.world.entity.monster.Monster;
+ import net.minecraft.world.level.Level;
+-import software.bernie.geckolib.animatable.GeoEntity;
+ import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
+ import software.bernie.geckolib.core.animation.AnimatableManager;
+ import software.bernie.geckolib.core.animation.AnimationController;
+ import software.bernie.geckolib.core.animation.RawAnimation;
+ import software.bernie.geckolib.util.GeckoLibUtil;
+ 
+-public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity, MiniBossHealthBar, CutsceneActor {
++public class RalseiaEntity extends Monster implements PixelDissolve, MiniBossHealthBar, CutsceneActor {
+     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
+     public RalseiaEntity(EntityType<? extends Mob> type, Level level) {
+         super((EntityType<? extends Monster>) type, level);
+@@ -71,6 +72,7 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
+     private static final int DUEL = 5;
+     private static final float QTE_CHANCE = .30F;
+     private static final double QTE_REACH = 5.0;
++    private static final ResourceLocation BARREL = ResourceLocation.fromNamespaceAndPath(Oasiso.MODID, "chests/ralseia_barrel");
+     private static final ResourceLocation INTRO_ID = ResourceLocation.fromNamespaceAndPath(Oasiso.MODID, "ralseia");
+     private static final EntityDataAccessor<Long> INTRO_AT =
+             SynchedEntityData.defineId(RalseiaEntity.class, EntityDataSerializers.LONG);
+@@ -190,6 +192,14 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
+         getNavigation().stop();
+         entityData.set(ACTION, action);
+         age = 0;
++        if (action == DASH && !level().isClientSide) {
++            playSound(ModSounds.BETEL_DASH.get(), 1.5F, 1.0F);
++        }
++    }
++
++    @Override
++    protected void tickDeath() {
++        PixelDissolve.tick(this, world -> BrotherReward.finish(world, this, BARREL));
+     }
+ 
+     private void finish() {
+diff --git a/src/main/java/com/benji/oasiso/common/entity/ai/BrotherReward.java b/src/main/java/com/benji/oasiso/common/entity/ai/BrotherReward.java
+index c0389d8..3797e62 100644
+--- a/src/main/java/com/benji/oasiso/common/entity/ai/BrotherReward.java
++++ b/src/main/java/com/benji/oasiso/common/entity/ai/BrotherReward.java
+@@ -3,6 +3,7 @@ package com.benji.oasiso.common.entity.ai;
+ import com.benji.oasiso.Oasiso;
+ import com.benji.oasiso.common.entity.BrotherBoss;
+ import net.minecraft.core.BlockPos;
++import net.minecraft.world.entity.LivingEntity;
+ import net.minecraft.core.Direction;
+ import net.minecraft.resources.ResourceLocation;
+ import net.minecraft.server.level.ServerLevel;
+@@ -16,6 +17,10 @@ public final class BrotherReward {
+     private static final ResourceLocation LOOT = ResourceLocation.fromNamespaceAndPath(Oasiso.MODID, "chests/ketel_betel_barrel");
+ 
+     public static void finish(ServerLevel level, BrotherBoss boss) {
++        finish(level, boss, LOOT);
++    }
++
++    public static void finish(ServerLevel level, LivingEntity boss, ResourceLocation loot) {
+         spawnDeathExplosion(level, boss);
+         BlockPos pos = findPlace(level, boss);
+         if (pos == null) {
+@@ -30,14 +35,14 @@ public final class BrotherReward {
+         if (pos == null || !level.setBlock(pos, Blocks.BARREL.defaultBlockState(), 3)) {
+             var stack = new net.minecraft.world.item.ItemStack(Blocks.BARREL);
+             var tag = new net.minecraft.nbt.CompoundTag();
+-            tag.putString("LootTable", LOOT.toString());
++            tag.putString("LootTable", loot.toString());
+             tag.putLong("LootTableSeed", level.random.nextLong());
+             net.minecraft.world.item.BlockItem.setBlockEntityData(stack, net.minecraft.world.level.block.entity.BlockEntityType.BARREL, tag);
+             boss.spawnAtLocation(stack);
+             return;
+         }
+         if (level.getBlockEntity(pos) instanceof BarrelBlockEntity barrel) {
+-            barrel.setLootTable(LOOT, level.random.nextLong());
++            barrel.setLootTable(loot, level.random.nextLong());
+             barrel.setChanged();
+         }
+     }
+@@ -46,7 +51,7 @@ public final class BrotherReward {
+         return !level.isOutsideBuildHeight(p) && level.hasChunkAt(p) && level.getWorldBorder().isWithinBounds(p) && level.getBlockEntity(p) == null && level.getBlockState(p).canBeReplaced();
+     }
+ 
+-    private static BlockPos findPlace(ServerLevel level, BrotherBoss boss) {
++    private static BlockPos findPlace(ServerLevel level, LivingEntity boss) {
+         int top = Math.min(level.getMaxBuildHeight() - 2, Mth.floor(boss.getY()));
+         int bx = Mth.floor(boss.getX()), bz = Mth.floor(boss.getZ());
+         for (int radius = 0; radius <= 4; radius++)
+@@ -63,7 +68,7 @@ public final class BrotherReward {
+         return null;
+     }
+ 
+-    private static void spawnDeathExplosion(ServerLevel level, BrotherBoss boss) {
++    private static void spawnDeathExplosion(ServerLevel level, LivingEntity boss) {
+         double x = boss.getX();
+         double y = boss.getY() + boss.getBbHeight() * 0.48D;
+         double z = boss.getZ();
+diff --git a/src/main/resources/data/oasiso/loot_tables/chests/ralseia_barrel.json b/src/main/resources/data/oasiso/loot_tables/chests/ralseia_barrel.json
+new file mode 100644
+index 0000000..656348c
+--- /dev/null
++++ b/src/main/resources/data/oasiso/loot_tables/chests/ralseia_barrel.json
+@@ -0,0 +1,57 @@
++{
++  "type": "minecraft:chest",
++  "pools": [
++    {
++      "rolls": {
++        "type": "minecraft:uniform",
++        "min": 1,
++        "max": 3
++      },
++      "entries": [
++        {
++          "type": "minecraft:item",
++          "name": "minecraft:diamond"
++        }
++      ]
++    },
++    {
++      "rolls": {
++        "type": "minecraft:uniform",
++        "min": 4,
++        "max": 7
++      },
++      "entries": [
++        {
++          "type": "minecraft:item",
++          "name": "minecraft:gold_ingot"
++        }
++      ]
++    },
++    {
++      "rolls": {
++        "type": "minecraft:uniform",
++        "min": 6,
++        "max": 11
++      },
++      "entries": [
++        {
++          "type": "minecraft:item",
++          "name": "oasiso:karakolit_ingot"
++        }
++      ]
++    },
++    {
++      "rolls": {
++        "type": "minecraft:uniform",
++        "min": 2,
++        "max": 5
++      },
++      "entries": [
++        {
++          "type": "minecraft:item",
++          "name": "oasiso:azavil_coin"
++        }
++      ]
++    }
++  ]
++}

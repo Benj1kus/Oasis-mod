@@ -1,6 +1,8 @@
 package com.benji.oasiso.common.queen;
 
 import com.benji.oasiso.common.entity.ScarabQueenEntity;
+import com.benji.oasiso.common.entity.RalseiaEntity;
+import net.minecraft.world.entity.monster.Monster;
 import com.benji.oasiso.ModSounds;
 import net.minecraft.sounds.SoundSource;
 import com.benji.oasiso.common.soulcast.SoulCast;
@@ -28,7 +30,11 @@ public final class QueenDuel {
     private static final double THROW_SPEED = 1.70;
     private static final Map<ServerPlayer, QueenDuel> PLAYERS = new IdentityHashMap<>();
     private static int serial;
-    private final ScarabQueenEntity queen;
+    public static final int RALSEIA_PRESSES = 15, RALSEIA_WIN = 18, RALSEIA_LOSS = 17;
+    public static final int RALSEIA_WIN_HIT = 3, RALSEIA_LOSS_HIT = 8;
+    private final Monster queen;
+    private final boolean ralseia;
+    private boolean resolved;
     private ServerPlayer target;
     private int token, presses;
     private float yaw;
@@ -37,8 +43,18 @@ public final class QueenDuel {
     private Vec3 anchor;
     private boolean airborne;
 
-    public QueenDuel(ScarabQueenEntity queen) {
+    public QueenDuel(Monster queen) {
         this.queen = queen;
+        this.ralseia = queen instanceof RalseiaEntity;
+    }
+
+    private int required() {
+        return ralseia ? RALSEIA_PRESSES : PRESSES;
+    }
+
+    private int duration(boolean win) {
+        if (ralseia) return win ? RALSEIA_WIN : RALSEIA_LOSS;
+        return win ? WIN_TICKS : LOSS_TICKS;
     }
 
     public static boolean held(ServerPlayer p) {
@@ -50,7 +66,7 @@ public final class QueenDuel {
     }
 
     public boolean recovering() {
-        return (phase == Phase.SUCCESS && age() >= WIN_TICKS) || (phase == Phase.FAILURE && age() >= LOSS_TICKS);
+        return (phase == Phase.SUCCESS && age() >= duration(true)) || (phase == Phase.FAILURE && age() >= duration(false));
     }
 
     public ServerPlayer player() {
@@ -58,7 +74,7 @@ public final class QueenDuel {
     }
 
     public double stopDistance() {
-        return Math.max(3.75, queen.getBbWidth() * .5 + .45);
+        return Math.max(ralseia ? 1.90 : 3.75, queen.getBbWidth() * .5 + .45);
     }
 
     private int age() {
@@ -74,6 +90,7 @@ public final class QueenDuel {
         target = p;
         token = ++serial;
         presses = 0;
+        resolved = false;
         lossSoundPlayed = false;
         airborne = !p.onGround();
         PLAYERS.put(p, this);
@@ -81,7 +98,8 @@ public final class QueenDuel {
         p.setSprinting(false);
         p.fallDistance = 0;
         double speed = airborne ? 1.10 : THROW_SPEED;
-        p.setDeltaMovement(dir.x * speed, .39, dir.z * speed);
+        if (ralseia) speed = airborne ? 1.12 : 1.71;
+        p.setDeltaMovement(dir.x * speed, ralseia ? .67 : .39, dir.z * speed);
         p.hurtMarked = true;
         change(Phase.FLIGHT);
         return true;
@@ -105,8 +123,8 @@ public final class QueenDuel {
         QueenDuel d = PLAYERS.get(p);
         if (d == null || token != d.token || d.phase != Phase.MASH || !d.valid()) return;
         int elapsed = d.age() - CAMERA_IN;
-        if (elapsed < 0 || elapsed >= WINDOW || d.presses >= PRESSES) return;
-        boolean finalTap = ++d.presses == PRESSES;
+        if (elapsed < 0 || elapsed >= WINDOW || d.presses >= d.required()) return;
+        boolean finalTap = ++d.presses == d.required();
         var sound = d.queen.getRandom().nextBoolean() ? ModSounds.SCARABQ_QTE1 : ModSounds.SCARABQ_QTE2;
         p.level().playSound(null, p.getX(), p.getY(), p.getZ(), sound.get(),
                 SoundSource.HOSTILE, finalTap ? 1.6F : .65F, finalTap ? 1.32F : 1F);
@@ -135,11 +153,25 @@ public final class QueenDuel {
                 else if (t >= 60) close();
             }
             case MASH -> {
-                if (presses >= PRESSES) change(Phase.SUCCESS);
+                if (presses >= required()) change(Phase.SUCCESS);
                 else if (t >= CAMERA_IN + WINDOW) change(Phase.FAILURE);
             }
             case SUCCESS, FAILURE -> {
                 boolean win = phase == Phase.SUCCESS;
+                if (ralseia) {
+                    if (!resolved && t >= (win ? RALSEIA_WIN_HIT : RALSEIA_LOSS_HIT)) {
+                        resolved = true;
+                        if (win) {
+                            queen.invulnerableTime = 0;
+                            queen.hurt(queen.damageSources().playerAttack(target), 20F);
+                        } else {
+                            target.invulnerableTime = 0;
+                            target.hurt(target.damageSources().mobAttack(queen), 20F);
+                        }
+                    }
+                    if (t >= duration(win) + CAMERA_OUT) close();
+                    return phase;
+                }
                 if (!win && !lossSoundPlayed && t >= LOSS_SOUND_TICK) {
                     lossSoundPlayed = true;
                     queen.playSound(ModSounds.SCARABQ_DAMAGE2.get(), 1.5F, 1F);
@@ -210,9 +242,9 @@ public final class QueenDuel {
         if (e.getEntity() instanceof ServerPlayer p) {
             QueenDuel d = PLAYERS.get(p);
             if (d != null) d.close();
-        } else if (e.getEntity() instanceof ScarabQueenEntity queen) {
+        } else if (e.getEntity() instanceof ScarabQueenEntity || e.getEntity() instanceof RalseiaEntity) {
             for (QueenDuel d : PLAYERS.values().toArray(QueenDuel[]::new))
-                if (d.queen == queen) d.close();
+                if (d.queen == e.getEntity()) d.close();
         }
     }
 

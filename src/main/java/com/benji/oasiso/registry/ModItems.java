@@ -239,6 +239,7 @@ public final class ModItems {
     public static final RegistryObject<Item> SEEMLESS_CURVE_BANNER_ITEM = ITEMS.register("seemless_curve_banner", () -> new SeamlessCurveBannerItem(new Item.Properties().stacksTo(16)));
     public static final RegistryObject<Item> SEEMLESS_CURVE_CHAIN_ITEM = ITEMS.register("seemless_curve_chain", () -> new SeamlessCurveChainItem(new Item.Properties().stacksTo(16)));
 
+    public static final RegistryObject<Item> RALSEIA_SPAWN_EGG = ITEMS.register("ralseia_spawn_egg", () -> new net.minecraftforge.common.ForgeSpawnEggItem(ModEntities.RALSEIA, 0xFFFFFF, 0xFFFFFF, new Item.Properties()));
     public static final RegistryObject<Item> BETEL_SPAWN_EGG = ITEMS.register("betel_spawn_egg", () -> new net.minecraftforge.common.ForgeSpawnEggItem(ModEntities.BETEL, 0xFFFFFF, 0xFFFFFF, new Item.Properties()));
     public static final RegistryObject<Item> KETEL_SPAWN_EGG = ITEMS.register("ketel_spawn_egg", () -> new net.minecraftforge.common.ForgeSpawnEggItem(ModEntities.KETEL, 0xFFFFFF, 0xFFFFFF, new Item.Properties()));
     public static final RegistryObject<Item> SCARABQ_SPAWN_EGG = ITEMS.register("scarabq_spawn_egg", () -> new net.minecraftforge.common.ForgeSpawnEggItem(ModEntities.SCARAB_QUEEN, 0xFFFFFF, 0xFFFFFF, new Item.Properties()));

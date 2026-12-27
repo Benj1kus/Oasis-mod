@@ -1,0 +1,107 @@
+{
+  "enabled": true,
+  "animation": "intro",
+  "duration": 4,
+  "radius": 32,
+  "fov": 70,
+  "aspect": 1.7777777777777777,
+  "model_scale": 1,
+  "title": "oasiso:textures/gui/ralseia_title.png",
+  "title_position": "right",
+  "checker_a": "#27F5B4",
+  "checker_b": "#7688B5",
+  "edge_color": "#000000",
+  "skip": "oasiso:textures/gui/space_skip.png",
+  "skip_hold": "oasiso:textures/gui/space_skip_hold.png",
+  "camera": {
+    "rotation": [
+      [
+        0.0,
+        -30,
+        183,
+        -10
+      ],
+      [
+        0.2917,
+        -22,
+        177,
+        8
+      ],
+      [
+        0.6667,
+        -30,
+        183,
+        -10
+      ],
+      [
+        2.5,
+        -30,
+        183,
+        -10
+      ],
+      [
+        3.9583,
+        -14,
+        205,
+        20
+      ]
+    ],
+    "position": [
+      [
+        0.0,
+        0,
+        2,
+        -50
+      ],
+      [
+        0.3333,
+        0,
+        1.9,
+        -50
+      ],
+      [
+        0.5833,
+        0,
+        3.4,
+        -50
+      ],
+      [
+        2.625,
+        0,
+        3.4,
+        -50
+      ],
+      [
+        3.875,
+        -13.5,
+        42.2,
+        -51.2
+      ]
+    ],
+    "pivot": [
+      0,
+      0,
+      0
+    ]
+  },
+  "spiral_speed": 0.22,
+  "spiral_jitter": 0.012,
+  "flare_color": "#00FFB5",
+  "flare_radius": 0.43,
+  "flare_opacity": 1,
+  "flare_speed": 0.16,
+  "flare_offset_x": 0,
+  "flare_offset_y": 0,
+  "spiral_scale": 0.75,
+  "spiral_width": 0.23,
+  "spiral_opacity": 0.48,
+  "background_dim": 0.55,
+  "checker_width": 0.3,
+  "checker_opacity": 0.96,
+  "spiral_outline_color": "#0BB565",
+  "spiral_outline_thickness": 0.12,
+  "spiral_outline_opacity": 0.85,
+  "bottom_gradient_height": 0.5,
+  "bottom_gradient_opacity": 0.95,
+  "repeat": true
+}

@@ -1,6 +1,12 @@
 package com.benji.oasiso.common.entity;
 
+import com.benji.oasiso.ModSounds;
 import com.benji.oasiso.Oasiso;
+import com.benji.oasiso.common.entity.ai.BrotherReward;
+import com.benji.oasiso.common.cutscene.CutsceneActor;
+import com.benji.oasiso.common.cutscene.CutsceneServer;
+import com.benji.oasiso.common.queen.QueenDuel;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
@@ -12,30 +18,32 @@ import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.entity.MoverType;
+
 import java.util.ArrayList;
 import java.util.List;
+
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.level.Level;
-import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.core.animation.AnimatableManager;
 import software.bernie.geckolib.core.animation.AnimationController;
 import software.bernie.geckolib.core.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
-public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity, MiniBossHealthBar  {
+public class RalseiaEntity extends Monster implements PixelDissolve, MiniBossHealthBar, CutsceneActor {
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
+
     public RalseiaEntity(EntityType<? extends Mob> type, Level level) {
         super((EntityType<? extends Monster>) type, level);
     }
 
     @Override
     public boolean showMiniBossHealthBar() {
-        return isAlive();
+        return isAlive() && !inIntro();
     }
 
 
@@ -44,12 +52,7 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
     private static final int BLEND = 3;
 
     public static AttributeSupplier.Builder createAttributes() {
-        return Mob.createMobAttributes()
-                .add(Attributes.MAX_HEALTH, 600.0D)
-                .add(Attributes.MOVEMENT_SPEED, 0.25D)
-                .add(Attributes.KNOCKBACK_RESISTANCE, 1.5D)
-                .add(Attributes.ATTACK_DAMAGE, 15.0D)
-                .add(Attributes.FOLLOW_RANGE, 30.0D);
+        return Mob.createMobAttributes().add(Attributes.MAX_HEALTH, 600.0D).add(Attributes.MOVEMENT_SPEED, 0.25D).add(Attributes.KNOCKBACK_RESISTANCE, 1.5D).add(Attributes.ATTACK_DAMAGE, 15.0D).add(Attributes.FOLLOW_RANGE, 30.0D);
     }
 
     @Override
@@ -63,6 +66,15 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
 
     private static final int READY = 0, ATTACK = 1, ONE = 2, TWO = 3, PREPARE = 4, DASH = 5, BRAKE = 6;
     private static final int THROW = 7, JUMP = 8, PUNCH = 9, ROTATE = 10, RUN = 11;
+    private static final int INTRO = 12, APPROACH = 13, QTE = 14, WIN = 15, LOSE = 16, RECOVER = 17;
+    private static final int DUEL = 5;
+    private static final float QTE_CHANCE = .30F;
+    private static final double QTE_REACH = 5.0;
+    private static final ResourceLocation BARREL = ResourceLocation.fromNamespaceAndPath(Oasiso.MODID, "chests/ralseia_barrel");
+    private static final ResourceLocation INTRO_ID = ResourceLocation.fromNamespaceAndPath(Oasiso.MODID, "ralseia");
+    private static final EntityDataAccessor<Long> INTRO_AT = SynchedEntityData.defineId(RalseiaEntity.class, EntityDataSerializers.LONG);
+    private final QueenDuel duel = new QueenDuel(this);
+    private boolean introDone;
     private static final int NORMAL = 0, COMBO = 1, TOSS = 2, SPIN = 3, STRAFE = 4;
     private static final int PASSES = 3;
     private static final double RUN_RADIUS = 8.5, RUN_SPEED = .62;
@@ -74,11 +86,9 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
     private static final int ONE_START = 25, ONE_END = 67, TWO_START = 15, TWO_END = 56;
     private static final double SPREAD = 1.18;
     private static final double REACH = 3.6, DASH_SPEED = 2.48;
-    private static final EntityDataAccessor<Integer> ACTION =
-            SynchedEntityData.defineId(RalseiaEntity.class, EntityDataSerializers.INT);
-    private static final RawAnimation[] CLIPS = {IDLE, once("attack"), once("onegun"), once("twogun"),
-            once("prepare"), once("dash"), once("break"), once("break_throw"), once("jump"),
-            once("jump_punch"), once("rotate_attack"), RawAnimation.begin().thenLoop("dash_run")};
+    private static final EntityDataAccessor<Integer> ACTION = SynchedEntityData.defineId(RalseiaEntity.class, EntityDataSerializers.INT);
+    private static final RawAnimation[] CLIPS = {IDLE, once("attack"), once("onegun"), once("twogun"), once("prepare"), once("dash"), once("break"), once("break_throw"), once("jump"), once("jump_punch"), once("rotate_attack"), RawAnimation.begin().thenLoop("dash_run"), once("intro"), WALK, RawAnimation.begin().thenLoop("qte"), once("qte_win"), once("qte_lose"), IDLE};
+
     private static RawAnimation once(String clip) {
         return RawAnimation.begin().thenPlayAndHold(clip);
     }
@@ -97,18 +107,102 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
     protected void defineSynchedData() {
         super.defineSynchedData();
         entityData.define(ACTION, READY);
+        entityData.define(INTRO_AT, 0L);
     }
 
-    public boolean dashing() { return isAlive() && entityData.get(ACTION) == DASH; }
-    public boolean braking() { return isAlive() && entityData.get(ACTION) == BRAKE; }
+    private boolean inIntro() {
+        return entityData.get(ACTION) == INTRO;
+    }
+
+    @Override
+    public void setCutscene(String animation, long startTick) {
+        introDone = true;
+        facing = getYRot();
+        entityData.set(INTRO_AT, startTick);
+        begin(INTRO);
+        setDeltaMovement(Vec3.ZERO);
+    }
+
+    @Override
+    public void endCutscene() {
+        if (!inIntro()) return;
+        entityData.set(INTRO_AT, 0L);
+        finish();
+        cooldown = 16;
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putBoolean("RalseiaIntroDone", introDone);
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        introDone = tag.getBoolean("RalseiaIntroDone");
+    }
+
+    private void startIntro() {
+        if (introDone || !isAlive() || isNoAi() || level().isClientSide) return;
+        for (Player p : level().players()) {
+            if (p.isAlive() && !p.isSpectator() && distanceToSqr(p) <= 32 * 32) {
+                introDone = true;
+                CutsceneServer.begin(this, INTRO_ID);
+                break;
+            }
+        }
+    }
+
+    @Override
+    public boolean isPushable() {
+        return super.isPushable() && !inIntro() && !duel.active();
+    }
+
+    private void tickDuel() {
+        getNavigation().stop();
+        switch (duel.advance()) {
+            case FLIGHT -> {
+                if (++age >= 30) entityData.set(ACTION, RECOVER);
+            }
+            case WALK -> {
+                turn(duel.player().position(), 30);
+                entityData.set(ACTION, APPROACH);
+            }
+            case MASH -> {
+                turn(duel.player().position(), 30);
+                entityData.set(ACTION, QTE);
+            }
+            case SUCCESS -> entityData.set(ACTION, duel.recovering() ? RECOVER : WIN);
+            case FAILURE -> entityData.set(ACTION, duel.recovering() ? RECOVER : LOSE);
+            case END -> finish();
+        }
+    }
+
+    public boolean dashing() {
+        return isAlive() && entityData.get(ACTION) == DASH;
+    }
+
+    public boolean braking() {
+        return isAlive() && entityData.get(ACTION) == BRAKE;
+    }
 
     private void begin(int action) {
         getNavigation().stop();
         entityData.set(ACTION, action);
         age = 0;
+        if (action == DASH && !level().isClientSide) {
+            playSound(ModSounds.BETEL_DASH.get(), 1.5F, 1.0F);
+        }
+    }
+
+    @Override
+    protected void tickDeath() {
+        PixelDissolve.tick(this, world -> BrotherReward.finish(world, this, BARREL));
     }
 
     private void finish() {
+        duel.close();
         begin(READY);
         cooldown = 21 + random.nextInt(22);
         victim = null;
@@ -124,7 +218,7 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
 
     private void turn(Vec3 to, float limit) {
         Vec3 d = horizontal(to);
-        float desired = (float)Math.toDegrees(Math.atan2(-d.x, d.z));
+        float desired = (float) Math.toDegrees(Math.atan2(-d.x, d.z));
         facing = Mth.approachDegrees(facing, desired, limit);
         setYRot(facing);
         yBodyRot = yHeadRot = facing;
@@ -132,10 +226,11 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
 
     @Override
     public void tick() {
+        startIntro();
         super.tick();
         if (level() instanceof ServerLevel world) {
             if (aerialLanding && onGround() && entityData.get(ACTION) == READY) aerialLanding = false;
-            if (isNoAi() && entityData.get(ACTION) != READY) finish();
+            if (!inIntro() && (isNoAi() || !isAlive()) && entityData.get(ACTION) != READY) finish();
             bolts.removeIf(b -> b.advance(world, this));
             if (entityData.get(ACTION) != READY) {
                 setYRot(facing);
@@ -148,6 +243,15 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
     protected void customServerAiStep() {
         super.customServerAiStep();
         int a = entityData.get(ACTION);
+        if (a == INTRO) return;
+        if (duel.active()) {
+            tickDuel();
+            return;
+        }
+        if (a >= APPROACH || (plan == DUEL && age >= MELEE_KEY)) {
+            finish();
+            return;
+        }
         if (a == READY) {
             if (cooldown > 0) cooldown--;
             if (!(getTarget() instanceof ServerPlayer p) || !canAttack(p)) return;
@@ -166,8 +270,10 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
                 aim = p.position();
                 int roll = random.nextInt(12);
                 plan = NORMAL;
-                if (range <= REACH) begin(ATTACK);
-                else if (onGround() && range <= 21 && roll >= 10) {
+                if (range <= REACH) {
+                    if (random.nextFloat() < QTE_CHANCE && !QueenDuel.held(p)) plan = DUEL;
+                    begin(ATTACK);
+                } else if (onGround() && range <= 21 && roll >= 10) {
                     plan = STRAFE;
                     passes = 0;
                     begin(PREPARE);
@@ -205,8 +311,13 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
             airStep(a, t);
         } else if (a == ATTACK) {
             if (t <= MELEE_KEY) turn(victim.position(), 36);
-            if (t == MELEE_KEY && distanceTo(victim) <= REACH && hasLineOfSight(victim))
-                strike(victim, 3.42, .67);
+            if (t == MELEE_KEY) {
+                if (plan == DUEL && distanceTo(victim) <= QTE_REACH && hasLineOfSight(victim) && duel.launch(victim))
+                    return;
+                plan = NORMAL;
+                if (distanceTo(victim) <= REACH && hasLineOfSight(victim) && !QueenDuel.held(victim))
+                    strike(victim, 3.42, .67);
+            }
             if (t >= 30) finish();
         } else if (a == PREPARE) {
             turn(victim.position(), 30);
@@ -262,8 +373,8 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
     }
 
     private boolean holdPlayer(int elapsed) {
-        if (victim.isPassenger() || victim.isFallFlying() || victim.distanceToSqr(holdPoint) > 16
-                || victim.onGround() || victim.isInWater()) return false;
+        if (victim.isPassenger() || victim.isFallFlying() || victim.distanceToSqr(holdPoint) > 16 || victim.onGround() || victim.isInWater())
+            return false;
         Vec3 anchor = holdPoint.add(0, .16 * Math.sin(elapsed * .32), 0);
         Vec3 correction = anchor.subtract(victim.position()).scale(.48);
         if (correction.lengthSqr() > 1 || !level().noCollision(victim, victim.getBoundingBox().move(correction)))
@@ -298,7 +409,7 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
                     return;
                 }
                 aerialLanding = true;
-                RalseiaVolley.crater((ServerLevel)level(), launch, -1);
+                RalseiaVolley.crater((ServerLevel) level(), launch, -1);
             }
             if (t >= JUMP_KEY + RISE_TICKS) begin(plan == SPIN ? ROTATE : PUNCH);
         } else if (a == PUNCH) {
@@ -319,7 +430,7 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
                 for (int hand = 0; hand < 2; hand++) {
                     Vec3 radial = Vec3.directionFromRotation(0, yaw + (hand == 0 ? 90 : -90));
                     Vec3 goal = launch.add(radial.scale(radius + random.nextDouble() * 1.6 - .8));
-                    RalseiaBolt.launch((ServerLevel)level(), this, 12 + port + hand * 4, yaw, goal, bolts);
+                    RalseiaBolt.launch((ServerLevel) level(), this, 12 + port + hand * 4, yaw, goal, bolts);
                 }
             }
             if (t >= 60) finish();
@@ -339,7 +450,7 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
         setDeltaMovement(Vec3.ZERO);
         fallDistance = 0;
         if (action != JUMP) return;
-        double f = (age - JUMP_KEY + 1) / (double)RISE_TICKS;
+        double f = (age - JUMP_KEY + 1) / (double) RISE_TICKS;
         Vec3 next = launch.lerp(apex, f);
         next = new Vec3(next.x, Mth.lerp(f * (2 - f), launch.y, apex.y), next.z);
         move(MoverType.SELF, next.subtract(position()));
@@ -351,8 +462,7 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
     }
 
     private boolean runTargetValid() {
-        return victim != null && victim.isAlive() && !victim.isRemoved() && victim.level() == level()
-                && canAttack(victim) && distanceToSqr(victim) <= 40 * 40;
+        return victim != null && victim.isAlive() && !victim.isRemoved() && victim.level() == level() && canAttack(victim) && distanceToSqr(victim) <= 40 * 40;
     }
 
     private void startEntry() {
@@ -373,7 +483,7 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
             brakePass(true);
             return;
         }
-        arcTicks = (int)Math.ceil(Math.PI * r / RUN_SPEED);
+        arcTicks = (int) Math.ceil(Math.PI * r / RUN_SPEED);
         aim = victim.position();
         begin(RUN);
     }
@@ -385,8 +495,8 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
     }
 
     private void runArc() {
-        double f = Math.min(1, age / (double)arcTicks);
-        Vec3 radial = arcStart.yRot((float)(Math.PI * f));
+        double f = Math.min(1, age / (double) arcTicks);
+        Vec3 radial = arcStart.yRot((float) (Math.PI * f));
         Vec3 next = arcCenter.add(radial);
         Vec3 step = next.subtract(position()).multiply(1, 0, 1);
         if (step.lengthSqr() > RUN_SPEED * RUN_SPEED * 2.25 || !safeFloor(step)) {
@@ -413,8 +523,7 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
 
     private boolean safeFloor(Vec3 step) {
         Vec3 foot = position().add(step);
-        var support = new net.minecraft.world.phys.AABB(foot.x - .30, foot.y - 1.35, foot.z - .30,
-                foot.x + .30, foot.y + .05, foot.z + .30);
+        var support = new net.minecraft.world.phys.AABB(foot.x - .30, foot.y - 1.35, foot.z - .30, foot.x + .30, foot.y + .05, foot.z + .30);
         return !level().noCollision(this, support);
     }
 
@@ -448,7 +557,7 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
         double theta = random.nextDouble() * 2 * Math.PI;
         double radius = Math.sqrt(random.nextDouble()) * SPREAD;
         Vec3 goal = aim.add(radius * Math.cos(theta), .12, radius * Math.sin(theta));
-        RalseiaBolt.launch((ServerLevel)level(), this, index, facing, goal, bolts);
+        RalseiaBolt.launch((ServerLevel) level(), this, index, facing, goal, bolts);
     }
 
     private void strike(ServerPlayer p, double horizontalPower, double verticalPower) {
@@ -460,6 +569,21 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
 
     @Override
     public void travel(Vec3 input) {
+        if (inIntro()) {
+            setDeltaMovement(Vec3.ZERO);
+            return;
+        }
+        if (!level().isClientSide && duel.active()) {
+            setDeltaMovement(0, getDeltaMovement().y, 0);
+            if (entityData.get(ACTION) == APPROACH) {
+                Vec3 delta = duel.player().position().subtract(position()).multiply(1, 0, 1);
+                double step = Mth.clamp(delta.length() - duel.stopDistance(), 0, .42);
+                move(MoverType.SELF, delta.normalize().scale(step));
+                if (horizontalCollision && onGround()) getJumpControl().jump();
+            }
+            super.travel(Vec3.ZERO);
+            return;
+        }
         if (level().isClientSide || !isAlive() || isNoAi() || entityData.get(ACTION) == READY) {
             super.travel(input);
             return;
@@ -479,13 +603,10 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
             move(MoverType.SELF, heading.scale(rush ? Math.min(remaining, speed) : speed));
             remaining -= position().subtract(old).horizontalDistance();
             if (rush) {
-                boolean hit = victim != null && victim.level() == level() && canAttack(victim)
-                        && box.minmax(getBoundingBox()).inflate(.15).intersects(victim.getBoundingBox())
-                        && hasLineOfSight(victim);
+                boolean hit = victim != null && victim.level() == level() && canAttack(victim) && box.minmax(getBoundingBox()).inflate(.15).intersects(victim.getBoundingBox()) && hasLineOfSight(victim);
                 if (hit && plan == NORMAL) strike(victim, 1.11, .34);
                 if (hit || horizontalCollision || remaining < .05 || age >= 16) {
-                    if (plan != NORMAL && victim != null && victim.isAlive() && victim.level() == level()
-                            && distanceToSqr(victim) <= 64 && hasLineOfSight(victim)) {
+                    if (plan != NORMAL && victim != null && victim.isAlive() && victim.level() == level() && distanceToSqr(victim) <= 64 && hasLineOfSight(victim)) {
                         speed = 0;
                         begin(THROW);
                     } else {
@@ -502,16 +623,14 @@ public class RalseiaEntity extends Monster implements GeoEntity, GlowmaskEntity,
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         controllers.add(new AnimationController<>(this, "controller", BLEND, event -> {
             int action = entityData.get(ACTION);
+            if (action == INTRO && level().getGameTime() < entityData.get(INTRO_AT)) return event.setAndContinue(IDLE);
             return event.setAndContinue(action == READY ? (event.isMoving() ? WALK : IDLE) : CLIPS[action]);
         }));
     }
 
     @Override
     public ResourceLocation getGlowmaskTexture() {
-        return ResourceLocation.fromNamespaceAndPath(
-                Oasiso.MODID,
-                "textures/entity/emissive/ralseia_emissive.png"
-        );
+        return ResourceLocation.fromNamespaceAndPath(Oasiso.MODID, "textures/entity/emissive/ralseia_emissive.png");
     }
 
     @Override
