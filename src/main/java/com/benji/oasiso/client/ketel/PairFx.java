@@ -50,6 +50,11 @@ public final class PairFx {
     private static final Map<BetelProjEntity, Deque<Pixel>> tails = new HashMap<>();
     private static final Map<KetelEntity, Integer> serial = new WeakHashMap<>();
     private static final List<Mark> dust = new ArrayList<>();
+
+    static void puff(Vec3 from, Vec3 to, Vec3 side, Vec3 forward, long tick, int seed, int step) {
+        dust.add(new Mark(from, to, side, forward, tick, seed, step));
+    }
+
     private static final List<Pulse> steam = new ArrayList<>();
     private static final List<KetelEntity> running = new ArrayList<>();
     private static final Deque<Pixel> dash = new ArrayDeque<>();

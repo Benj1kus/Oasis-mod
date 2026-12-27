@@ -4796,9 +4796,13 @@
 						}
 					}
 				}
+			},
+			"timeline": {
+				"0.625": "throw;"
 			}
 		},
 		"jump": {
+			"loop": "hold_on_last_frame",
 			"animation_length": 1,
 			"bones": {
 				"root": {
@@ -5567,6 +5571,9 @@
 						}
 					}
 				}
+			},
+			"timeline": {
+				"0.625": "jump;"
 			}
 		},
 		"jump_punch": {
@@ -6380,6 +6387,9 @@
 						}
 					}
 				}
+			},
+			"timeline": {
+				"0.75": "jump_attack;"
 			}
 		},
 		"rotate_attack": {
@@ -7836,6 +7846,10 @@
 						}
 					}
 				}
+			},
+			"timeline": {
+				"0.75": "twogun_attack;",
+				"2.7917": "twogun_attack_end;"
 			}
 		},
 		"onegun": {
@@ -8426,6 +8440,10 @@
 						}
 					}
 				}
+			},
+			"timeline": {
+				"1.25": "onegun_attack;",
+				"3.3333": "onegun_attack_end;"
 			}
 		},
 		"intro": {
@@ -9935,6 +9953,9 @@
 						}
 					}
 				}
+			},
+			"timeline": {
+				"0.4583": "attack_def;"
 			}
 		},
 		"qte": {
