@@ -6,8 +6,11 @@ import com.benji.oasiso.common.entity.ai.BrotherReward;
 import com.benji.oasiso.common.cutscene.CutsceneActor;
 import com.benji.oasiso.common.cutscene.CutsceneServer;
 import com.benji.oasiso.common.queen.QueenDuel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.network.syncher.*;
@@ -16,8 +19,10 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.entity.MoverType;
+import net.minecraft.sounds.SoundEvents;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -78,11 +83,13 @@ public class RalseiaEntity extends Monster implements PixelDissolve, MiniBossHea
     private static final int NORMAL = 0, COMBO = 1, TOSS = 2, SPIN = 3, STRAFE = 4;
     private static final int PASSES = 3;
     private static final double RUN_RADIUS = 8.5, RUN_SPEED = .62;
-    private int passes, arcTicks;
+    private static final float[] ENTRY_ANGLES = {.78F, -.78F, 1.57F, -1.57F, 0F, 2.36F, -2.36F, 3.14F};
+    private static final double[] RUN_RADII = {RUN_RADIUS, 6.0, 11.0};
+    private int passes, arcTicks, blockedEntries;
     private Vec3 arcCenter, arcStart;
     private static final int THROW_KEY = 13, JUMP_KEY = 13, PUNCH_KEY = 15, RISE_TICKS = 11;
     private static final float TRACK_DEGREES = 1.3F;
-    private static final int MELEE_KEY = 9, SHOT_PERIOD = 1;
+    private static final int MELEE_KEY = 9, SHOT_PERIOD = 2;
     private static final int ONE_START = 25, ONE_END = 67, TWO_START = 15, TWO_END = 56;
     private static final double SPREAD = 1.18;
     private static final double REACH = 3.6, DASH_SPEED = 2.48;
@@ -173,8 +180,21 @@ public class RalseiaEntity extends Monster implements PixelDissolve, MiniBossHea
                 turn(duel.player().position(), 30);
                 entityData.set(ACTION, QTE);
             }
-            case SUCCESS -> entityData.set(ACTION, duel.recovering() ? RECOVER : WIN);
-            case FAILURE -> entityData.set(ACTION, duel.recovering() ? RECOVER : LOSE);
+            case SUCCESS -> {
+                if (entityData.get(ACTION) == QTE) {
+                    playSound(SoundEvents.ANVIL_LAND, 0.65F, 1.15F);
+                }
+
+                entityData.set(ACTION, duel.recovering() ? RECOVER : WIN);
+            }
+
+            case FAILURE -> {
+                if (entityData.get(ACTION) == QTE) {
+                    playSound(ModSounds.KETEL_STEP.get(), 1.6F, 0.65F);
+                }
+
+                entityData.set(ACTION, duel.recovering() ? RECOVER : LOSE);
+            }
             case END -> finish();
         }
     }
@@ -275,7 +295,7 @@ public class RalseiaEntity extends Monster implements PixelDissolve, MiniBossHea
                     begin(ATTACK);
                 } else if (onGround() && range <= 21 && roll >= 10) {
                     plan = STRAFE;
-                    passes = 0;
+                    passes = blockedEntries = 0;
                     begin(PREPARE);
                 } else if (onGround() && roll < 2) {
                     plan = SPIN;
@@ -348,7 +368,11 @@ public class RalseiaEntity extends Monster implements PixelDissolve, MiniBossHea
                 fire(dual ? 4 + barrel : barrel);
                 if (dual) fire(8 + barrel);
             }
-            if (t >= (dual ? 70 : 80)) finish();
+            if (t >= (dual ? 70 : 80)) {
+                // A stationary volley replaces just one pass in a confined arena.
+                if (plan == STRAFE && ++passes < PASSES && runTargetValid()) begin(PREPARE);
+                else finish();
+            }
         }
     }
 
@@ -465,33 +489,85 @@ public class RalseiaEntity extends Monster implements PixelDissolve, MiniBossHea
         return victim != null && victim.isAlive() && !victim.isRemoved() && victim.level() == level() && canAttack(victim) && distanceToSqr(victim) <= 40 * 40;
     }
 
+    private boolean clearAt(Vec3 offset) {
+        if (!safeFloor(offset)) return false;
+        var box = getBoundingBox().move(offset).deflate(1.0E-5);
+        return level().getWorldBorder().isWithinBounds(box)
+                && (!level().getBlockCollisions(this, box).iterator().hasNext()
+                || !level().getBlockCollisions(this, box.move(0, 1, 0)).iterator().hasNext());
+    }
+
+    private boolean clearRoute(Vec3 center, Vec3 radial) {
+        Vec3 entry = center.add(radial);
+        double length = entry.length();
+        if (length < 1 || length > DASH_SPEED * 16) return false;
+        int samples = (int) Math.ceil(length);
+        for (int i = 1; i <= samples; i++)
+            if (!clearAt(entry.scale(i / (double) samples))) return false;
+
+        int ticks = (int) Math.ceil(Math.PI * radial.length() / RUN_SPEED);
+        for (int i = 1; i <= ticks; i++)
+            if (!clearAt(center.add(radial.yRot((float) (Math.PI * i / ticks))))) return false;
+        return true;
+    }
+
     private void startEntry() {
+        if (!runTargetValid()) {
+            finish();
+            return;
+        }
+        Vec3 center = victim.position().subtract(position()).multiply(1, 0, 1);
         Vec3 outward = horizontal(victim.position()).scale(-1);
-        Vec3 entry = victim.position().add(outward.yRot(.78F).scale(RUN_RADIUS));
-        heading = horizontal(entry);
-        remaining = entry.subtract(position()).horizontalDistance();
-        speed = Math.min(DASH_SPEED, remaining / 4);
-        turn(entry, 180);
-        begin(DASH);
+        if (blockedEntries < 2) {
+            for (double radius : RUN_RADII) {
+                for (int i = 0; i < ENTRY_ANGLES.length; i++) {
+                    float angle = ENTRY_ANGLES[(i + blockedEntries) % ENTRY_ANGLES.length];
+                    Vec3 radial = outward.yRot(angle).scale(radius);
+                    if (!clearRoute(center, radial)) continue;
+                    arcCenter = position().add(center);
+                    arcStart = radial;
+                    Vec3 entry = center.add(radial);
+                    heading = entry.normalize();
+                    remaining = entry.length();
+                    speed = Math.min(DASH_SPEED, remaining / 4);
+                    turn(position().add(entry), 180);
+                    begin(DASH);
+                    return;
+                }
+            }
+        }
+        blockedEntries = 0;
+        speed = 0;
+        aim = victim.position();
+        begin(ONE);
     }
 
     private void enterArc() {
-        arcCenter = victim.position();
-        arcStart = position().subtract(arcCenter).multiply(1, 0, 1);
-        double r = arcStart.length();
-        if (r < 4 || r > 16) {
-            brakePass(true);
-            return;
-        }
-        arcTicks = (int) Math.ceil(Math.PI * r / RUN_SPEED);
+        arcTicks = (int) Math.ceil(Math.PI * arcStart.length() / RUN_SPEED);
         aim = victim.position();
         begin(RUN);
     }
 
     private void brakePass(boolean blocked) {
-        passes++;
-        speed = blocked ? 0 : RUN_SPEED * .94;
+        if (blocked) {
+            blockedEntries++;
+            speed = 0;
+        } else {
+            passes++;
+            blockedEntries = 0;
+            speed = RUN_SPEED * .94;
+        }
         begin(BRAKE);
+    }
+
+    private void moveStrafe(Vec3 step) {
+        float previous = maxUpStep();
+        try {
+            setMaxUpStep(Math.max(previous, 1.0F));
+            move(MoverType.SELF, step);
+        } finally {
+            setMaxUpStep(previous);
+        }
     }
 
     private void runArc() {
@@ -505,7 +581,7 @@ public class RalseiaEntity extends Monster implements PixelDissolve, MiniBossHea
         }
         heading = new Vec3(radial.z, 0, -radial.x).normalize();
         turn(position().add(heading), 35);
-        move(MoverType.SELF, step);
+        moveStrafe(step);
         if (horizontalCollision) {
             brakePass(true);
             return;
@@ -514,7 +590,6 @@ public class RalseiaEntity extends Monster implements PixelDissolve, MiniBossHea
             aim = aim.lerp(victim.position(), .17);
             if ((age - 1) % SHOT_PERIOD == 0) {
                 int shot = (age - 1) / SHOT_PERIOD;
-                // Alternate hands, advancing the four ports independently.
                 fire(20 + (shot % 2) * 4 + (shot / 2) % 4);
             }
         }
@@ -524,7 +599,7 @@ public class RalseiaEntity extends Monster implements PixelDissolve, MiniBossHea
     private boolean safeFloor(Vec3 step) {
         Vec3 foot = position().add(step);
         var support = new net.minecraft.world.phys.AABB(foot.x - .30, foot.y - 1.35, foot.z - .30, foot.x + .30, foot.y + .05, foot.z + .30);
-        return !level().noCollision(this, support);
+        return level().getBlockCollisions(this, support).iterator().hasNext();
     }
 
     private void runMotion(int action) {
@@ -543,13 +618,13 @@ public class RalseiaEntity extends Monster implements PixelDissolve, MiniBossHea
             else speed = 0;
             return;
         }
-        move(MoverType.SELF, step);
+        moveStrafe(step);
         if (!entry) {
             speed = horizontalCollision ? 0 : speed * .77;
         } else {
             remaining -= step.length();
-            if (horizontalCollision) brakePass(true);
-            else if (remaining < .05 || age >= 16) enterArc();
+            if (horizontalCollision || (age >= 16 && remaining >= .05)) brakePass(true);
+            else if (remaining < .05) enterArc();
         }
     }
 
@@ -621,11 +696,47 @@ public class RalseiaEntity extends Monster implements PixelDissolve, MiniBossHea
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "controller", BLEND, event -> {
+        var controller = new AnimationController<RalseiaEntity>(this, "controller", BLEND, event -> {
             int action = entityData.get(ACTION);
+
             if (action == INTRO && level().getGameTime() < entityData.get(INTRO_AT)) return event.setAndContinue(IDLE);
+
             return event.setAndContinue(action == READY ? (event.isMoving() ? WALK : IDLE) : CLIPS[action]);
-        }));
+        });
+
+        controller.setCustomInstructionKeyframeHandler(event -> {
+            String key = event.getKeyframeData().getInstructions();
+
+            if (level().isClientSide && isAlive() && !isSilent() && entityData.get(ACTION) == QTE && key.contains("qte_punch")) {
+
+                level().playLocalSound(getX(), getY(), getZ(), ModSounds.KETEL_STEP.get(), getSoundSource(), 1.3F, 1.0F, false);
+            }
+        });
+
+        controllers.add(controller);
+    }
+
+    @Override
+    protected SoundEvent getAmbientSound() {
+
+        SoundEvent[] sounds = {ModSounds.BROS_IDLE1.get(), ModSounds.BROS_IDLE2.get(), ModSounds.BROS_IDLE3.get()};
+
+        return sounds[this.random.nextInt(sounds.length)];
+    }
+
+    @Override
+    protected SoundEvent getHurtSound(DamageSource damageSourceIn) {
+        return ModSounds.TITANA_HIT.get();
+    }
+
+    @Override
+    protected SoundEvent getDeathSound() {
+        return ModSounds.BROS_DEAD.get();
+    }
+
+    @Override
+    protected void playStepSound(BlockPos pos, BlockState blockIn) {
+        this.playSound(ModSounds.KETEL_STEP.get(), 1.0F, 1.0F);
     }
 
     @Override

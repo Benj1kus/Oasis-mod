@@ -9954,9 +9954,7 @@
 					}
 				}
 			},
-			"timeline": {
-				"0.4583": "attack_def;"
-			}
+			"timeline": {}
 		},
 		"qte": {
 			"loop": true,
@@ -10420,6 +10418,9 @@
 						}
 					}
 				}
+			},
+			"timeline": {
+				"0.25": "qte_punch;"
 			}
 		},
 		"qte_lose": {
