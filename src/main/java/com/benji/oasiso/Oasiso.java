@@ -443,6 +443,7 @@ public class Oasiso {
 
         @SubscribeEvent
         public static void registerAttributes(EntityAttributeCreationEvent event) {
+            event.put(ModEntities.RALSEIA.get(), RalseiaEntity.createAttributes().build());
             event.put(ModEntities.KETEL.get(), KetelEntity.createAttributes().build());
             event.put(ModEntities.BETEL.get(), BetelEntity.createAttributes().build());
             event.put(ModEntities.BETEL_PROJ.get(), BetelProjEntity.createAttributes().build());

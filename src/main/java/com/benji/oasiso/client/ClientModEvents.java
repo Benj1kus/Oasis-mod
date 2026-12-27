@@ -344,6 +344,11 @@ public class ClientModEvents {
         );
 
         event.registerEntityRenderer(
+                ModEntities.RALSEIA.get(),
+                RalseiaRenderer::new
+        );
+
+        event.registerEntityRenderer(
                 ModEntities.BETEL_PROJ.get(),
                 BetelProjRenderer::new
         );
