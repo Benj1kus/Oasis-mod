@@ -50,10 +50,11 @@ public final class RalseiaCrater {
     private record Profile(double radius, double depth, double rim, double chaos) {}
     private static final Profile DEFAULT = new Profile(RADIUS, DEPTH, RIM, 1);
     private static final Profile[] MARONETTE = {
-            new Profile(2.55, .50, .64, .85), // whip
+            new Profile(2.55, .50, .64, .85),
             new Profile(3.45, .66, .84, 1.00),
             new Profile(4.85, .95, 1.23, 1.24),
-            new Profile(6.30, 1.31, 1.65, 1.52)
+            new Profile(6.30, 1.31, 1.65, 1.52),
+            new Profile(6.0, 1.24, 1.52, 1.40)
     };
 
     private static final class Field {

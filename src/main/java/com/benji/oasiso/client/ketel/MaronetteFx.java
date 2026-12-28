@@ -85,6 +85,12 @@ public final class MaronetteFx {
         }
     }
 
+    public static void miss(MaronetteEntity boss) {
+        Vec3 p = boss.endpoint(0);
+        waves.add(new Wave(p, boss.level().getGameTime(), (int) MaronetteEntity.CATCH_RADIUS));
+        RalseiaCrater.maronette(boss.getId(), new Vec3[]{p}, 4);
+    }
+
     public static void impact(MaronetteEntity boss, int cue) {
         if (boss.ends() == 0 || boss.level() != Minecraft.getInstance().level) return;
         long now = boss.level().getGameTime();

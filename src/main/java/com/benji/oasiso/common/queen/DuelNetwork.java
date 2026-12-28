@@ -19,6 +19,12 @@ public final class DuelNetwork {
 
     private static final SimpleChannel NET = NetworkRegistry.newSimpleChannel(ResourceLocation.fromNamespaceAndPath("oasiso", "queen_duel"), () -> "1", "1"::equals, "1"::equals);
 
+    private record ChainTap(int boss, long start) {}
+
+    public static void chainTap(int boss, long start) {
+        NET.sendToServer(new ChainTap(boss, start));
+    }
+
     private record Tap(int token) {
     }
 
@@ -47,6 +53,18 @@ public final class DuelNetwork {
                 c.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> com.benji.oasiso.client.soulcast.QueenDuelClient.receive(m)));
                 c.setPacketHandled(true);
             }, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+            NET.registerMessage(2, ChainTap.class, (m, b) -> {
+                b.writeVarInt(m.boss);
+                b.writeLong(m.start);
+            }, b -> new ChainTap(b.readVarInt(), b.readLong()), (m, ctx) -> {
+                var c = ctx.get();
+                c.enqueueWork(() -> {
+                    ServerPlayer p = c.getSender();
+                    if (p != null && p.level().getEntity(m.boss) instanceof com.benji.oasiso.common.entity.MaronetteEntity boss)
+                        boss.bindTap(p, m.start);
+                });
+                c.setPacketHandled(true);
+            }, Optional.of(NetworkDirection.PLAY_TO_SERVER));
         });
     }
 

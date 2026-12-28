@@ -1,6 +1,10 @@
 package com.benji.oasiso.common.entity;
 
 import com.benji.oasiso.ModSounds;
+import com.benji.oasiso.common.queen.QueenDuel;
+import com.benji.oasiso.common.queen.QueenSand;
+import com.benji.oasiso.common.soulcast.SoulCast;
+import net.minecraft.server.level.ServerPlayer;
 import com.benji.oasiso.Oasiso;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -89,6 +93,147 @@ public class MaronetteEntity extends Monster implements GeoEntity, GlowmaskEntit
     private int rest = 26, hookCooldown = 24;
     private boolean lastWasPose;
 
+    public static final int AIM = 5, CAST = 6, BOUND = 7, SNAP = 8, MISS = 9;
+    public static final int AIM_TICKS = 24, LOCK_TICKS = 15, RUSH_TICKS = 9, RETURN_TICKS = 15;
+    public static final int CHAIN_COUNT = 5, BUILD_TICKS = 20;
+    public static final double CATCH_RADIUS = 6;
+    private static final float CATCH_CHANCE = .28F, FIRST_DAMAGE = 2F;
+    private static final int CATCH_COOLDOWN = 320;
+    private static final int MIN_TAPS = 5, MAX_TAPS = 10, DAMAGE_INTERVAL = 20;
+    private static final float DAMAGE_GROWTH = 1.5F;
+    private static final byte MISS_FX = 95;
+    private static final EntityDataAccessor<Integer> BROKEN =
+            SynchedEntityData.defineId(MaronetteEntity.class, EntityDataSerializers.INT);
+
+    private ServerPlayer captive;
+    private Vec3 pin;
+    private int bindCooldown, needed, taps, nextDamage;
+    private float bindDamage;
+
+    public int victimId() { return entityData.get(ACTION).getInt("victim"); }
+    public long bindStart() { return entityData.get(ACTION).getLong("start"); }
+    public int broken() { return entityData.get(BROKEN); }
+
+    private boolean eligible(ServerPlayer p) {
+        return p != null && p.level() == level() && !p.hasDisconnected() && p.isAlive() && !p.isRemoved()
+                && !p.isSpectator() && !p.isCreative() && !p.isPassenger() && !p.isSleeping() && !p.isFallFlying()
+                && !QueenDuel.held(p) && !QueenSand.held(p) && !SoulCast.busyForQueen(p);
+    }
+
+    private boolean tryBind(Player player) {
+        if (bindCooldown > 0 || !(player instanceof ServerPlayer p) || !eligible(p)
+                || random.nextFloat() >= CATCH_CHANCE) return false;
+        captive = p;
+        entityData.set(BROKEN, 0);
+        begin(AIM, low(p));
+        lastWasPose = false;
+        return true;
+    }
+
+    private static Vec3 low(Player p) {
+        return p.position().add(0, p.getBbHeight() * .34, 0);
+    }
+
+    private void lockAim() {
+        Vec3 target = low(captive);
+        Vec3 floor = ground(target, 16);
+        Vec3 from = position().add(0, 1.25, 0);
+        Vec3 to = floor == null ? target.add(target.subtract(from).normalize().scale(12)) : floor;
+        var hit = level().clip(new ClipContext(from, to.add(0, -.05, 0),
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+        begin(CAST, hit.getLocation(), target);
+    }
+
+    private void landBind() {
+        Vec3 impact = endpoint(0);
+        if (eligible(captive) && low(captive).distanceToSqr(endpoint(1)) <= CATCH_RADIUS * CATCH_RADIUS
+                && clearTo(low(captive)) && level().getEntitiesOfClass(MaronetteEntity.class,
+                captive.getBoundingBox().inflate(48), b -> b != this && b.action() == BOUND
+                        && b.victimId() == captive.getId()).isEmpty()) {
+            pin = captive.position();
+            captive.setDeltaMovement(Vec3.ZERO);
+            captive.hurtMarked = true;
+            taps = 0;
+            needed = MIN_TAPS + random.nextInt(MAX_TAPS - MIN_TAPS + 1);
+            bindDamage = FIRST_DAMAGE;
+            nextDamage = BUILD_TICKS + DAMAGE_INTERVAL;
+            begin(BOUND, low(captive));
+        } else {
+            captive = null;
+            begin(MISS, impact);
+            chainSound(impact, random.nextBoolean() ? ModSounds.KETEL_IMPACT1.get()
+                    : ModSounds.KETEL_IMPACT2.get(), 1.5F, .85F);
+            level().broadcastEntityEvent(this, MISS_FX);
+        }
+    }
+
+    private void releaseBind(boolean escaped) {
+        Vec3 point = endpoint(0);
+        if (escaped) chainSound(point, ModSounds.CHAIN_BREAK.get(), 1.5F, 1F);
+        begin(SNAP, point);
+        pin = null;
+        captive = null;
+    }
+
+    private void hold(int tick) {
+        ServerPlayer p = captive;
+        if (!eligible(p) || p.position().distanceToSqr(pin) > 9 ||
+                !level().noCollision(p, p.getBoundingBox().move(pin.subtract(p.position())).deflate(.001))) {
+            releaseBind(false);
+            return;
+        }
+        p.fallDistance = 0;
+        p.setDeltaMovement(Vec3.ZERO);
+        if (p.position().distanceToSqr(pin) > .003)
+            p.connection.teleport(pin.x, pin.y, pin.z, p.getYRot(), p.getXRot());
+        if (tick >= nextDamage) {
+            nextDamage = tick + DAMAGE_INTERVAL;
+            p.hurt(damageSources().mobAttack(this), bindDamage);
+            bindDamage = Math.min(Float.MAX_VALUE, bindDamage * DAMAGE_GROWTH);
+            if (!p.isAlive()) releaseBind(false);
+        }
+    }
+
+    public void bindTap(ServerPlayer p, long start) {
+        if (action() != BOUND || p != captive || !isAlive() || isNoAi() || start != bindStart()
+                || age(0) < BUILD_TICKS || !eligible(p)) return;
+        boolean broke = ++taps >= needed;
+        boolean escaped = broke && broken() + 1 == CHAIN_COUNT;
+        var sound = random.nextBoolean() ? ModSounds.SCARABQ_QTE1 : ModSounds.SCARABQ_QTE2;
+        chainSound(p.position(), sound.get(), escaped ? 1.6F : .65F, escaped ? 1.32F : 1F);
+        if (!broke) return;
+        entityData.set(BROKEN, broken() + 1);
+        taps = 0;
+        needed = MIN_TAPS + random.nextInt(MAX_TAPS - MIN_TAPS + 1);
+        if (escaped) releaseBind(true);
+    }
+
+    private void snare(int tick) {
+        switch (action()) {
+            case AIM -> {
+                if (!eligible(captive)) {
+                    releaseBind(false);
+                    return;
+                }
+                face(captive.position());
+                if (tick >= AIM_TICKS) lockAim();
+            }
+            case CAST -> {
+                int rush = tick - LOCK_TICKS;
+                if (rush >= RUSH_TICKS) landBind();
+                else if (rush >= 0 && rush % 2 == 0)
+                    chainSound(position(), SoundEvents.CHAIN_STEP, 1.6F, 1.15F + .28F * random.nextFloat());
+            }
+            case BOUND -> hold(tick);
+            case SNAP, MISS -> {
+                if (tick >= RETURN_TICKS) {
+                    bindCooldown = CATCH_COOLDOWN;
+                    finish(30);
+                }
+            }
+        }
+    }
+
     @Override
     protected void registerGoals() {
         targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, true));
@@ -98,6 +243,7 @@ public class MaronetteEntity extends Monster implements GeoEntity, GlowmaskEntit
     protected void defineSynchedData() {
         super.defineSynchedData();
         entityData.define(ACTION, new CompoundTag());
+        entityData.define(BROKEN, 0);
     }
 
     public int action() { return entityData.get(ACTION).getInt("mode"); }
@@ -114,6 +260,7 @@ public class MaronetteEntity extends Monster implements GeoEntity, GlowmaskEntit
     private void begin(int mode, Vec3... points) {
         CompoundTag tag = new CompoundTag();
         tag.putInt("mode", mode);
+        if (captive != null) tag.putInt("victim", captive.getId());
         tag.putLong("start", level().getGameTime());
         tag.putInt("n", points.length);
         for (int i = 0; i < points.length; i++) {
@@ -179,6 +326,7 @@ public class MaronetteEntity extends Monster implements GeoEntity, GlowmaskEntit
         if (hookCooldown == 0 && (d < NEAR || d > FAR || random.nextFloat() < SIDE_HOOK_CHANCE)
                 && hook(player, d)) return;
 
+        if (tryBind(player)) return;
         if (d <= POSE_RADIUS && !lastWasPose && random.nextFloat() < POSE_CHANCE) {
             Vec3 floor = ground(position().add(0, .1, 0), HOVER_HEIGHT + 2);
             if (floor != null) {
@@ -242,7 +390,7 @@ public class MaronetteEntity extends Monster implements GeoEntity, GlowmaskEntit
     private void strike(int pose) {
         boolean pulse = pose > 0;
         double radius = pulse ? POSE_RADIUS : WHIP_RADIUS;
-        if (pulse) playSound(ModSounds.QUI_HURT.get(), 1.6F, 1F);
+        if (pulse) playSound(ModSounds.TAUNT.get(), 1.6F, 1F);
         else {
             int count = ends();
             float volume = 1.4F / (float) Math.sqrt(count);
@@ -269,7 +417,10 @@ public class MaronetteEntity extends Monster implements GeoEntity, GlowmaskEntit
 
     @Override
     public void handleEntityEvent(byte id) {
-        if (id >= LATCH_FX && id < POSE_FX + KEYS.length) {
+        if (id == MISS_FX && ends() > 0) {
+            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
+                    com.benji.oasiso.client.ketel.MaronetteFx.miss(this));
+        } else if (id >= LATCH_FX && id < POSE_FX + KEYS.length) {
             DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
                     com.benji.oasiso.client.ketel.MaronetteFx.impact(this, id - WHIP_FX));
         } else super.handleEntityEvent(id);
@@ -277,9 +428,11 @@ public class MaronetteEntity extends Monster implements GeoEntity, GlowmaskEntit
 
     private Vec3 combat() {
         if (hookCooldown > 0) hookCooldown--;
+        if (bindCooldown > 0) bindCooldown--;
         if (rest > 0) rest--;
         int tick = action() == REST ? 0 : (int) age(0);
         switch (action()) {
+            case AIM, CAST, BOUND, SNAP, MISS -> snare(tick);
             case HOOK -> { return pull(tick); }
             case REEL -> { if (tick >= REEL_TIME) finish(7); }
             case WHIP -> {
@@ -318,7 +471,15 @@ public class MaronetteEntity extends Monster implements GeoEntity, GlowmaskEntit
     @Override
     public void tick() {
         super.tick();
+        if (!level().isClientSide && captive != null && (!isAlive() || isNoAi() || isPassenger())) {
+            captive = null;
+            pin = null;
+            finish(30);
+        }
         if (level().isClientSide) {
+            if (action() == BOUND)
+                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
+                        com.benji.oasiso.client.ketel.MaronetteHud.watch(this));
             lastWind = wind;
             Vec3 delta = position().subtract(xo, yo, zo);
             wind = delta.lengthSqr() > 9 ? Vec3.ZERO : wind.lerp(delta, .30);

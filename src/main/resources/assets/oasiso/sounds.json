@@ -42,6 +42,12 @@
   "springv": { "sounds": [ "oasiso:springv" ] },
   "beast": { "sounds": [ "oasiso:beast" ] },
 
+  "chain_build": { "sounds": [ "oasiso:chain_build" ] },
+  "chain_comp": { "sounds": [ "oasiso:chain_comp" ] },
+  "chain_break": { "sounds": [ "oasiso:chain_break" ] },
+  "taunt": { "sounds": [ "oasiso:taunt" ] },
+
+
   "bros_idle1": { "sounds": [ "oasiso:bros_idle1" ] },
   "bros_idle2": { "sounds": [ "oasiso:bros_idle2" ] },
   "bros_idle3": { "sounds": [ "oasiso:bros_idle3" ] },

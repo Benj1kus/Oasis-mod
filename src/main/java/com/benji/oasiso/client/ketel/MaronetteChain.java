@@ -23,6 +23,10 @@ final class MaronetteChain {
     }
 
     static void draw(MaronetteEntity boss, Vec3 root, Vec3 front, Vec3 eye, float partial, PoseStack.Pose pose, MultiBufferSource buffers) {
+        if (boss.action() >= AIM && boss.action() <= MISS) {
+            tethers(boss, root, front, eye, partial, pose, buffers);
+            return;
+        }
         double t = boss.age(partial);
         int mode = boss.action();
         double visible = switch (mode) {
@@ -39,6 +43,59 @@ final class MaronetteChain {
             double lane = count == 1 ? ((boss.getId() & 1) == 0 ? 1 : -1) : i - (count - 1) * .5;
             Vec3 side = new Vec3(front.z, 0, -front.x).scale(Math.signum(lane));
             shape(curve, root, boss.endpoint(i), front, side, Math.abs(lane), mode, t);
+            links(curve, visible, eye, pose, out);
+        }
+    }
+
+    private static void tethers(MaronetteEntity boss, Vec3 root, Vec3 front, Vec3 eye, float partial, PoseStack.Pose pose, MultiBufferSource buffers) {
+        int mode = boss.action();
+        double t = boss.age(partial);
+        double visible = switch (mode) {
+            case AIM -> smooth(t / (AIM_TICKS - 4));
+            case MISS, SNAP -> 1 - smooth((t - 3) / (RETURN_TICKS - 3));
+            default -> 1;
+        };
+        if (visible < .001) return;
+        Vec3 point = boss.endpoint(0);
+        if ((mode == AIM || mode == CAST) && boss.level().getEntity(boss.victimId()) instanceof net.minecraft.world.entity.player.Player p) {
+            Vec3 low = p.getPosition(partial).add(0, p.getBbHeight() * .34, 0);
+            if (mode == AIM) point = low;
+            else if (low.distanceToSqr(boss.endpoint(1)) <= CATCH_RADIUS * CATCH_RADIUS)
+                point = point.lerp(low, smooth((t - LOCK_TICKS) / RUSH_TICKS));
+        }
+        Vec3[] curve = new Vec3[SAMPLES + 1];
+        VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(LINK));
+        for (int i = 0; i < 4; i++) {
+            double sign = i < 2 ? -1 : 1;
+            Vec3 side = new Vec3(front.z, 0, -front.x).scale(sign);
+            boolean high = (i & 1) != 0;
+            double width = high ? 2.5 : 4.2;
+            double spread = high ? 2.7 : .1;
+            double wind = mode == AIM ? smooth(t / AIM_TICKS) : 1;
+            double swing = mode == AIM ? 0 : mode == CAST ? smooth((t - LOCK_TICKS) / RUSH_TICKS) : 1;
+            double clock = (boss.tickCount + partial) * .32 + i * 1.65;
+            Vec3 tip = point;
+            if (mode == AIM || mode == CAST) {
+                Vec3 aim = mode == AIM ? point : boss.endpoint(1);
+                Vec3 cocked = root.add(side.scale(width + .55 * Math.sin(clock))).add(front.scale(-3.8 + 5.2 * wind)).add(0, spread + .35 * Math.cos(clock), 0);
+                Vec3 ready = cocked.lerp(aim, .19 * wind);
+                tip = ready.lerp(point, swing).add(0, .85 * Math.sin(Math.PI * swing), 0);
+            } else if (mode == MISS) {
+                tip = point.add(side.scale(.8 * smooth(t / 6))).add(0, 2.4 * Math.abs(Math.sin(t * .61)) * Math.exp(-t * .25), 0);
+            } else {
+                tip = point.add(side.scale(.13)).add(0, high ? .37 : -.13, 0);
+                if (mode == SNAP)
+                    tip = tip.add(side.scale(1.6 * smooth(t / 5))).add(0, (high ? 2.8 : 1.2) * smooth(t / 6), 0).lerp(root, .32 * smooth(t / 7));
+            }
+            Vec3 a = root.add(front.scale(-2.35)).add(side.scale(width)).add(0, spread, 0);
+            Vec3 b = root.add(side.scale(width * 1.5)).add(0, spread + 1, 0).lerp(root.lerp(tip, .76).add(side.scale(width * .39)).add(0, spread * .48, 0), swing);
+            double tremor = mode == BOUND ? .32 + .30 * Math.exp(-t * .19) : .17;
+            double phase = mode == BOUND ? clock * 2.7 : clock;
+            for (int j = 0; j <= SAMPLES; j++) {
+                double u = (double) j / SAMPLES, v = 1 - u;
+                double strength = 4 * u * v * tremor;
+                curve[j] = root.scale(v * v * v).add(a.scale(3 * v * v * u)).add(b.scale(3 * v * u * u)).add(tip.scale(u * u * u)).add(side.scale(strength * Math.sin(phase - u * 13))).add(0, strength * Math.cos(phase * .86 - u * 16), 0);
+            }
             links(curve, visible, eye, pose, out);
         }
     }
