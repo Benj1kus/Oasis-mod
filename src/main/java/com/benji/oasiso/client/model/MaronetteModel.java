@@ -13,7 +13,7 @@ public class MaronetteModel extends GeoModel<MaronetteEntity> {
 
     @Override
     public ResourceLocation getTextureResource(MaronetteEntity animatable) {
-        return ResourceLocation.fromNamespaceAndPath(Oasiso.MODID, "textures/entity/maronette.png");
+        return animatable.bodyTexture();
     }
 
     @Override

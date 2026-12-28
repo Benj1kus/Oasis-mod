@@ -1,0 +1,13 @@
+{
+  "vertex": "oasiso:entropy_creature_screen",
+  "fragment": "oasiso:maronette_fire",
+  "attributes": ["Position", "UV0"],
+  "samplers": [{"name": "Sampler0"}, {"name": "Sampler1"}],
+  "uniforms": [
+    {"name": "ViewSize", "type": "float", "count": 2, "values": [1, 1]},
+    {"name": "Origin", "type": "float", "count": 2, "values": [0, 0]},
+    {"name": "Radius", "type": "float", "count": 1, "values": [1]},
+    {"name": "Wind", "type": "float", "count": 2, "values": [0, 0]},
+    {"name": "Time", "type": "float", "count": 1, "values": [0]}
+  ]
+}

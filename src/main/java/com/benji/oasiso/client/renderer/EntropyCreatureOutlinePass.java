@@ -27,13 +27,24 @@ final class EntropyCreatureOutlinePass {
         if (LateOutlineQueue.isCollecting()) {
             List<float[]> snapshot = new java.util.ArrayList<>(vertices.size());
             for (float[] vertex : vertices) snapshot.add(vertex.clone());
-            LateOutlineQueue.submit(() -> drawNow(snapshot, texture, minX, minY, maxX, maxY, crossesCamera, time, alpha, duelColor, modelView, projection));
+            LateOutlineQueue.submit(() -> drawNow(snapshot, texture, minX, minY, maxX, maxY, crossesCamera, time, alpha, duelColor, modelView, projection, null));
         } else {
-            drawNow(vertices, texture, minX, minY, maxX, maxY, crossesCamera, time, alpha, duelColor, modelView, projection);
+            drawNow(vertices, texture, minX, minY, maxX, maxY, crossesCamera, time, alpha, duelColor, modelView, projection, null);
         }
     }
 
-    private static void drawNow(List<float[]> vertices, int texture, float minX, float minY, float maxX, float maxY, boolean crossesCamera, float time, float alpha, int duelColor, Matrix4f modelView, Matrix4f projection) {
+    private record Fire(float lean, float stretch) {}
+
+    static void headFire(List<float[]> head, int texture, float minX, float minY, float maxX, float maxY,
+                         float time, float lean, float stretch) {
+        Matrix4f view = new Matrix4f(RenderSystem.getModelViewMatrix());
+        Matrix4f proj = new Matrix4f(RenderSystem.getProjectionMatrix());
+        Fire fire = new Fire(lean, stretch);
+        LateOutlineQueue.submit(() -> drawNow(head, texture, minX, minY, maxX, maxY,
+                false, time, 1F, 0, view, proj, fire));
+    }
+
+    private static void drawNow(List<float[]> vertices, int texture, float minX, float minY, float maxX, float maxY, boolean crossesCamera, float time, float alpha, int duelColor, Matrix4f modelView, Matrix4f projection, Fire fire) {
         State old = new State();
         try (MemoryStack memory = MemoryStack.stackPush()) {
             int w = old.viewport[2], h = old.viewport[3];
@@ -72,6 +83,33 @@ final class EntropyCreatureOutlinePass {
                 MemoryUtil.memFree(data);
             }
             GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, vertices.size());
+            if (fire != null) {
+                old.bindFramebuffer();
+                toggle(GL30.GL_FRAMEBUFFER_SRGB, old.srgb);
+                float radius = Math.max(3F, .25F * Math.max((maxX - minX) * w, (maxY - minY) * h));
+                if (!scissor(old.viewport[0], old.viewport[1], w, h, old.scissor ? old.box : null,
+                        minX, minY, maxX, maxY, false, 5F * radius)) return;
+                GL11.glDepthMask(false);
+                GL11.glEnable(GL11.GL_BLEND);
+                GL20.glBlendEquationSeparate(GL14.GL_FUNC_ADD, GL14.GL_FUNC_ADD);
+                GL14.glBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
+                int program = EntropyCreatureShaders.maronetteFire.getId();
+                GL20.glUseProgram(program);
+                GL20.glUniform1i(GL20.glGetUniformLocation(program, "Sampler0"), 0);
+                GL20.glUniform1i(GL20.glGetUniformLocation(program, "Sampler1"), 1);
+                GL20.glUniform2f(GL20.glGetUniformLocation(program, "ViewSize"), w, h);
+                GL20.glUniform2f(GL20.glGetUniformLocation(program, "Origin"),
+                        (minX + maxX + 2F) * .25F * w, (minY + maxY + 2F) * .25F * h);
+                GL20.glUniform1f(GL20.glGetUniformLocation(program, "Radius"), radius);
+                GL20.glUniform1f(GL20.glGetUniformLocation(program, "Time"), time);
+                GL20.glUniform2f(GL20.glGetUniformLocation(program, "Wind"), fire.lean, fire.stretch);
+                GL13.glActiveTexture(GL13.GL_TEXTURE0);
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, colorTexture);
+                GL13.glActiveTexture(GL13.GL_TEXTURE1);
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, depthTexture);
+                screen(program, memory);
+                return;
+            }
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fieldFramebuffer);
             GL11.glViewport(0, 0, fieldWidth, fieldHeight);
             GL11.glDisable(GL11.GL_DEPTH_TEST);
