@@ -8,6 +8,7 @@ import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -19,7 +20,7 @@ import software.bernie.geckolib.core.animation.AnimationController;
 import software.bernie.geckolib.core.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
-public class MaronetteEntity extends PathfinderMob implements GeoEntity, GlowmaskEntity, MiniBossHealthBar {
+public class MaronetteEntity extends Monster implements GeoEntity, GlowmaskEntity, MiniBossHealthBar {
     private static final double HOVER_HEIGHT = 3.0, BOB = .16;
     private static final int FRAME_TICKS = 4;
     private static final ResourceLocation[] BASE = frames("textures/entity/maronette");
@@ -38,7 +39,7 @@ public class MaronetteEntity extends PathfinderMob implements GeoEntity, Glowmas
 
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     public MaronetteEntity(EntityType<? extends Mob> type, Level level) {
-        super((EntityType<? extends PathfinderMob>) type, level);
+        super((EntityType<? extends Monster>) type, level);
         setNoGravity(true);
     }
 
