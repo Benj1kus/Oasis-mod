@@ -37,6 +37,7 @@ public class EmotionOutlineRenderer<T extends Entity & GeoAnimatable> extends Ge
         this.color = color;
     }
 
+    protected EmotionOutlinePass.Reveal reveal(T entity, float partial) { return null; }
     protected boolean drawOutline(T entity) { return true; }
     protected boolean useFlames(T entity) { return false; }
     protected float outlineOpacity(T entity,float partial) { return OUTLINE_OPACITY; }
@@ -71,7 +72,7 @@ public class EmotionOutlineRenderer<T extends Entity & GeoAnimatable> extends Ge
         if (mesh.isEmpty() || !EmotionOutlineShaders.ready()) return;
         int texture = Minecraft.getInstance().getTextureManager().getTexture(getTextureLocation(entity)).getId();
         float time = (entity.tickCount + partial) / 20F + (entity.getId() & 255) * 1.37F;
-        EmotionOutlinePass.draw(mesh, texture, minX, minY, maxX, maxY, crossesCamera, time, outlineOpacity(entity,partial), color, useFlames(entity));
+        EmotionOutlinePass.draw(mesh, texture, minX, minY, maxX, maxY, crossesCamera, time, outlineOpacity(entity,partial), color, useFlames(entity), reveal(entity, partial));
         mesh.clear();
     }
 

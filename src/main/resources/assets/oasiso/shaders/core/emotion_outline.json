@@ -11,9 +11,18 @@
     },
     {
       "name": "Sampler1"
+    },
+    {
+      "name": "Sampler2"
     }
   ],
   "uniforms": [
+    {
+      "name": "Reveal",
+      "type": "float",
+      "count": 3,
+      "values": [0, 0, 0]
+    },
     {
       "name": "FieldSize",
       "type": "float",

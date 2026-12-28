@@ -13,6 +13,8 @@ final class EmotionOutlinePass {
     private static int framebuffer, colorTexture, depthTexture, fieldFramebuffer, fieldTexture, width, height, fieldWidth, fieldHeight;
     private static int modelVao, modelVbo, screenVao, screenVbo;
 
+    record Reveal(int color, float flash, float burst) {}
+
     private EmotionOutlinePass() {
     }
 
@@ -21,18 +23,24 @@ final class EmotionOutlinePass {
     }
 
     static void draw(List<float[]> vertices, int texture, float minX, float minY, float maxX, float maxY, boolean crossesCamera, float time, float alpha, int color, boolean flames) {
+        draw(vertices, texture, minX, minY, maxX, maxY, crossesCamera, time, alpha, color, flames, null);
+    }
+
+    static void draw(List<float[]> vertices, int texture, float minX, float minY, float maxX, float maxY, boolean crossesCamera, float time, float alpha, int color, boolean flames, Reveal reveal) {
         Matrix4f modelView = new Matrix4f(RenderSystem.getModelViewMatrix());
         Matrix4f projection = new Matrix4f(RenderSystem.getProjectionMatrix());
         if (LateOutlineQueue.isCollecting() && !com.benji.oasiso.client.cutscene.CutsceneForeground.isCapturing()) {
             List<float[]> snapshot = new java.util.ArrayList<>(vertices.size());
             for (float[] vertex : vertices) snapshot.add(vertex.clone());
-            LateOutlineQueue.submit(() -> drawNow(snapshot, texture, minX, minY, maxX, maxY, crossesCamera, time, alpha, color, flames, modelView, projection));
+            Runnable pass = () -> drawNow(snapshot, texture, minX, minY, maxX, maxY, crossesCamera, time, alpha, color, flames, modelView, projection, reveal);
+            if (reveal != null) LateOutlineQueue.submitLast(pass);
+            else LateOutlineQueue.submit(pass);
         } else {
-            drawNow(vertices, texture, minX, minY, maxX, maxY, crossesCamera, time, alpha, color, flames, modelView, projection);
+            drawNow(vertices, texture, minX, minY, maxX, maxY, crossesCamera, time, alpha, color, flames, modelView, projection, reveal);
         }
     }
 
-    private static void drawNow(List<float[]> vertices, int texture, float minX, float minY, float maxX, float maxY, boolean crossesCamera, float time, float alpha, int color, boolean flames, Matrix4f modelView, Matrix4f projection) {
+    private static void drawNow(List<float[]> vertices, int texture, float minX, float minY, float maxX, float maxY, boolean crossesCamera, float time, float alpha, int color, boolean flames, Matrix4f modelView, Matrix4f projection, Reveal reveal) {
         State old = new State();
         try (MemoryStack memory = MemoryStack.stackPush()) {
             int w = old.viewport[2], h = old.viewport[3];
@@ -91,7 +99,7 @@ final class EmotionOutlinePass {
 
             old.bindFramebuffer();
             toggle(GL30.GL_FRAMEBUFFER_SRGB, old.srgb);
-            if (!scissor(old.viewport[0], old.viewport[1], w, h, old.scissor ? old.box : null, minX, minY, maxX, maxY, crossesCamera, flames?96:44))
+            if (!scissor(old.viewport[0], old.viewport[1], w, h, old.scissor ? old.box : null, minX, minY, maxX, maxY, crossesCamera, reveal != null ? 112 : flames ? 96 : 44))
                 return;
             GL11.glEnable(GL11.GL_DEPTH_TEST);
             GL11.glEnable(GL11.GL_BLEND);
@@ -107,6 +115,12 @@ final class EmotionOutlinePass {
             GL20.glUniform1i(GL20.glGetUniformLocation(outline,"RageFlames"),flames?1:0);
             GL20.glUniform1f(GL20.glGetUniformLocation(outline, "Time"), time);
             GL20.glUniform1f(GL20.glGetUniformLocation(outline, "Opacity"), alpha);
+            GL20.glUniform3f(GL20.glGetUniformLocation(outline, "Reveal"),
+                    reveal == null ? 0F : 1F, reveal == null ? 0F : reveal.flash(), reveal == null ? 0F : reveal.burst());
+            if (reveal != null) color = reveal.color();
+            GL20.glUniform1i(GL20.glGetUniformLocation(outline, "Sampler2"), 2);
+            GL13.glActiveTexture(GL13.GL_TEXTURE2);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, depthTexture);
             GL20.glUniform3f(GL20.glGetUniformLocation(outline, "EmotionColor"), ((color >> 16) & 255) / 255F, ((color >> 8) & 255) / 255F, (color & 255) / 255F);
             GL13.glActiveTexture(GL13.GL_TEXTURE0);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, colorTexture);
@@ -239,7 +253,7 @@ final class EmotionOutlinePass {
         final int vbo = GL11.glGetInteger(GL15.GL_ARRAY_BUFFER_BINDING);
         final int unpack = GL11.glGetInteger(GL21.GL_PIXEL_UNPACK_BUFFER_BINDING);
         final int active = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
-        final int[] textures = new int[2], viewport = new int[4], box = new int[4], colorWrite = new int[4];
+        final int[] textures = new int[3], viewport = new int[4], box = new int[4], colorWrite = new int[4];
         final boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST), depthWrite = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
         final boolean blend = GL11.glIsEnabled(GL11.GL_BLEND), cull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
         final boolean scissor = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST), stencil = GL11.glIsEnabled(GL11.GL_STENCIL_TEST);
@@ -254,7 +268,7 @@ final class EmotionOutlinePass {
             GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
             GL11.glGetIntegerv(GL11.GL_SCISSOR_BOX, box);
             GL11.glGetIntegerv(GL11.GL_COLOR_WRITEMASK, colorWrite);
-            for (int i = 0; i < 2; i++) {
+            for (int i = 0; i < textures.length; i++) {
                 GL13.glActiveTexture(GL13.GL_TEXTURE0 + i);
                 textures[i] = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
             }
@@ -273,7 +287,7 @@ final class EmotionOutlinePass {
             GL30.glBindVertexArray(vao);
             GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vbo);
             GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, unpack);
-            for (int i = 0; i < 2; i++) {
+            for (int i = 0; i < textures.length; i++) {
                 GL13.glActiveTexture(GL13.GL_TEXTURE0 + i);
                 GL11.glBindTexture(GL11.GL_TEXTURE_2D, textures[i]);
             }

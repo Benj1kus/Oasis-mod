@@ -33,6 +33,25 @@ public class MaronetteRenderer extends PixelBossRenderer<MaronetteEntity> {
     }
 
     @Override
+    protected boolean drawOutline(MaronetteEntity e) {
+        return e.isAlive() && !e.inIntro() && e.closesAt() > 0
+                && e.level().getGameTime() - e.closesAt() < MaronetteEntity.BURST_TICKS;
+    }
+
+    @Override
+    protected boolean useFlames(MaronetteEntity e) {
+        return false;
+    }
+
+    @Override
+    protected EmotionOutlinePass.Reveal reveal(MaronetteEntity e, float partial) {
+        long now = e.level().getGameTime();
+        float flash = e.openedAt() < 0 ? 0 : Mth.clamp(1 - (now - e.openedAt() + partial) / MaronetteEntity.FLASH_TICKS, 0F, 1F);
+        float burst = Mth.clamp((now - e.closesAt() + partial) / MaronetteEntity.BURST_TICKS, 0F, 1F);
+        return new EmotionOutlinePass.Reveal(0x00FFA7, flash * flash * (3 - 2 * flash), burst);
+    }
+
+    @Override
     public void render(MaronetteEntity entity, float yaw, float partial, PoseStack pose,
                        MultiBufferSource buffers, int light) {
         var mc = Minecraft.getInstance();

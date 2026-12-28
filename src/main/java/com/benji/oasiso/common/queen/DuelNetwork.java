@@ -19,6 +19,12 @@ public final class DuelNetwork {
 
     private static final SimpleChannel NET = NetworkRegistry.newSimpleChannel(ResourceLocation.fromNamespaceAndPath("oasiso", "queen_duel"), () -> "1", "1"::equals, "1"::equals);
 
+    private record Watch(int frame) {}
+
+    public static void watch(ServerPlayer player, int frame) {
+        NET.send(PacketDistributor.PLAYER.with(() -> player), new Watch(frame));
+    }
+
     private record ChainTap(int boss, long start) {}
 
     public static void chainTap(int boss, long start) {
@@ -65,6 +71,12 @@ public final class DuelNetwork {
                 });
                 c.setPacketHandled(true);
             }, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+            NET.registerMessage(3, Watch.class, (m, b) -> b.writeByte(m.frame), b -> new Watch(b.readByte()), (m, ctx) -> {
+                var c = ctx.get();
+                c.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
+                        com.benji.oasiso.client.ketel.SpyglassHud.receive(m.frame)));
+                c.setPacketHandled(true);
+            }, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         });
     }
 

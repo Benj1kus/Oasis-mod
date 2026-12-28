@@ -1,0 +1,593 @@
+diff --git a/src/main/java/com/benji/oasiso/client/ketel/SpyglassHud.java b/src/main/java/com/benji/oasiso/client/ketel/SpyglassHud.java
+new file mode 100644
+index 0000000..77b1ffb
+--- /dev/null
++++ b/src/main/java/com/benji/oasiso/client/ketel/SpyglassHud.java
+@@ -0,0 +1,103 @@
++package com.benji.oasiso.client.ketel;
++
++import com.benji.oasiso.Oasiso;
++import com.benji.oasiso.common.entity.MaronetteWatch;
++import com.mojang.blaze3d.systems.RenderSystem;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.resources.ResourceLocation;
++import net.minecraftforge.api.distmarker.Dist;
++import net.minecraftforge.client.event.RenderGuiEvent;
++import net.minecraftforge.event.level.LevelEvent;
++import net.minecraftforge.eventbus.api.SubscribeEvent;
++import net.minecraftforge.fml.common.Mod;
++import org.lwjgl.opengl.GL11;
++import org.lwjgl.opengl.GL14;
++
++@Mod.EventBusSubscriber(modid = Oasiso.MODID, value = Dist.CLIENT)
++public final class SpyglassHud {
++    private static final ResourceLocation HINT = icon("need_spyglass");
++    private static final ResourceLocation[] PROGRESS = new ResourceLocation[8];
++    private static final int FADE = 12;
++    private static long hintUntil, fadeUntil;
++    private static int frame;
++
++    static {
++        for (int i = 0; i < PROGRESS.length; i++) PROGRESS[i] = icon("watch_progress" + (i + 1));
++    }
++
++    private static ResourceLocation icon(String name) {
++        return ResourceLocation.fromNamespaceAndPath(Oasiso.MODID, "textures/misc/" + name + ".png");
++    }
++
++    public static void receive(int value) {
++        var level = Minecraft.getInstance().level;
++        if (level == null) return;
++        long now = level.getGameTime();
++        if (value == MaronetteWatch.HINT) {
++            hintUntil = now + 60 + FADE;
++        } else if (value == MaronetteWatch.COMPLETE) {
++            frame = 8;
++            hintUntil = 0;
++            fadeUntil = now + FADE;
++        } else if (value >= 0 && value <= 8) {
++            frame = value;
++            fadeUntil = 0;
++        }
++    }
++
++    @SubscribeEvent
++    public static void unload(LevelEvent.Unload e) {
++        if (e.getLevel().isClientSide()) clear();
++    }
++
++    private static void clear() {
++        frame = 0;
++        hintUntil = fadeUntil = 0;
++    }
++
++    private static float fade(double remaining) {
++        float f = (float) Math.max(0, Math.min(1, remaining / FADE));
++        return f * f * (3 - 2 * f);
++    }
++
++    @SubscribeEvent
++    public static void draw(RenderGuiEvent.Post e) {
++        var mc = Minecraft.getInstance();
++        if (mc.player == null || mc.level == null || !mc.player.isAlive()) {
++            clear();
++            return;
++        }
++        if (mc.options.hideGui || (frame == 0 && hintUntil == 0)) return;
++        double now = mc.level.getGameTime() + (double) e.getPartialTick();
++        if (hintUntil <= now) hintUntil = 0;
++        if (fadeUntil > 0 && fadeUntil <= now) {
++            frame = 0;
++            fadeUntil = 0;
++        }
++        if (frame == 0 && hintUntil == 0) return;
++        GuiGraphics g = e.getGuiGraphics();
++        int center = g.guiWidth() / 2, y = g.guiHeight() - 62;
++        float[] tint = RenderSystem.getShaderColor().clone();
++        boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
++        int sr = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB), dr = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
++        int sa = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA), da = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
++        try {
++            RenderSystem.enableBlend();
++            RenderSystem.defaultBlendFunc();
++            if (frame > 0) {
++                RenderSystem.setShaderColor(1, 1, 1, fadeUntil == 0 ? 1 : fade(fadeUntil - now));
++                g.blit(PROGRESS[frame - 1], center - 28, y - 16, 56, 16, 0F, 0F, 28, 8, 28, 8);
++                y -= 20;
++            }
++            if (hintUntil > 0) {
++                RenderSystem.setShaderColor(1, 1, 1, fade(hintUntil - now));
++                g.blit(HINT, center - 16, y - 32, 32, 32, 0F, 0F, 16, 16, 16, 16);
++            }
++        } finally {
++            RenderSystem.setShaderColor(tint[0], tint[1], tint[2], tint[3]);
++            RenderSystem.blendFuncSeparate(sr, dr, sa, da);
++            if (!blend) RenderSystem.disableBlend();
++        }
++    }
++}
+diff --git a/src/main/java/com/benji/oasiso/client/renderer/EmotionOutlinePass.java b/src/main/java/com/benji/oasiso/client/renderer/EmotionOutlinePass.java
+index cfe80ff..599577f 100644
+--- a/src/main/java/com/benji/oasiso/client/renderer/EmotionOutlinePass.java
++++ b/src/main/java/com/benji/oasiso/client/renderer/EmotionOutlinePass.java
+@@ -13,6 +13,8 @@ final class EmotionOutlinePass {
+     private static int framebuffer, colorTexture, depthTexture, fieldFramebuffer, fieldTexture, width, height, fieldWidth, fieldHeight;
+     private static int modelVao, modelVbo, screenVao, screenVbo;
+ 
++    record Reveal(int color, float flash, float burst) {}
++
+     private EmotionOutlinePass() {
+     }
+ 
+@@ -21,18 +23,24 @@ final class EmotionOutlinePass {
+     }
+ 
+     static void draw(List<float[]> vertices, int texture, float minX, float minY, float maxX, float maxY, boolean crossesCamera, float time, float alpha, int color, boolean flames) {
++        draw(vertices, texture, minX, minY, maxX, maxY, crossesCamera, time, alpha, color, flames, null);
++    }
++
++    static void draw(List<float[]> vertices, int texture, float minX, float minY, float maxX, float maxY, boolean crossesCamera, float time, float alpha, int color, boolean flames, Reveal reveal) {
+         Matrix4f modelView = new Matrix4f(RenderSystem.getModelViewMatrix());
+         Matrix4f projection = new Matrix4f(RenderSystem.getProjectionMatrix());
+         if (LateOutlineQueue.isCollecting() && !com.benji.oasiso.client.cutscene.CutsceneForeground.isCapturing()) {
+             List<float[]> snapshot = new java.util.ArrayList<>(vertices.size());
+             for (float[] vertex : vertices) snapshot.add(vertex.clone());
+-            LateOutlineQueue.submit(() -> drawNow(snapshot, texture, minX, minY, maxX, maxY, crossesCamera, time, alpha, color, flames, modelView, projection));
++            Runnable pass = () -> drawNow(snapshot, texture, minX, minY, maxX, maxY, crossesCamera, time, alpha, color, flames, modelView, projection, reveal);
++            if (reveal != null) LateOutlineQueue.submitLast(pass);
++            else LateOutlineQueue.submit(pass);
+         } else {
+-            drawNow(vertices, texture, minX, minY, maxX, maxY, crossesCamera, time, alpha, color, flames, modelView, projection);
++            drawNow(vertices, texture, minX, minY, maxX, maxY, crossesCamera, time, alpha, color, flames, modelView, projection, reveal);
+         }
+     }
+ 
+-    private static void drawNow(List<float[]> vertices, int texture, float minX, float minY, float maxX, float maxY, boolean crossesCamera, float time, float alpha, int color, boolean flames, Matrix4f modelView, Matrix4f projection) {
++    private static void drawNow(List<float[]> vertices, int texture, float minX, float minY, float maxX, float maxY, boolean crossesCamera, float time, float alpha, int color, boolean flames, Matrix4f modelView, Matrix4f projection, Reveal reveal) {
+         State old = new State();
+         try (MemoryStack memory = MemoryStack.stackPush()) {
+             int w = old.viewport[2], h = old.viewport[3];
+@@ -91,7 +99,7 @@ final class EmotionOutlinePass {
+ 
+             old.bindFramebuffer();
+             toggle(GL30.GL_FRAMEBUFFER_SRGB, old.srgb);
+-            if (!scissor(old.viewport[0], old.viewport[1], w, h, old.scissor ? old.box : null, minX, minY, maxX, maxY, crossesCamera, flames?96:44))
++            if (!scissor(old.viewport[0], old.viewport[1], w, h, old.scissor ? old.box : null, minX, minY, maxX, maxY, crossesCamera, reveal != null ? 112 : flames ? 96 : 44))
+                 return;
+             GL11.glEnable(GL11.GL_DEPTH_TEST);
+             GL11.glEnable(GL11.GL_BLEND);
+@@ -107,6 +115,12 @@ final class EmotionOutlinePass {
+             GL20.glUniform1i(GL20.glGetUniformLocation(outline,"RageFlames"),flames?1:0);
+             GL20.glUniform1f(GL20.glGetUniformLocation(outline, "Time"), time);
+             GL20.glUniform1f(GL20.glGetUniformLocation(outline, "Opacity"), alpha);
++            GL20.glUniform3f(GL20.glGetUniformLocation(outline, "Reveal"),
++                    reveal == null ? 0F : 1F, reveal == null ? 0F : reveal.flash(), reveal == null ? 0F : reveal.burst());
++            if (reveal != null) color = reveal.color();
++            GL20.glUniform1i(GL20.glGetUniformLocation(outline, "Sampler2"), 2);
++            GL13.glActiveTexture(GL13.GL_TEXTURE2);
++            GL11.glBindTexture(GL11.GL_TEXTURE_2D, depthTexture);
+             GL20.glUniform3f(GL20.glGetUniformLocation(outline, "EmotionColor"), ((color >> 16) & 255) / 255F, ((color >> 8) & 255) / 255F, (color & 255) / 255F);
+             GL13.glActiveTexture(GL13.GL_TEXTURE0);
+             GL11.glBindTexture(GL11.GL_TEXTURE_2D, colorTexture);
+@@ -239,7 +253,7 @@ final class EmotionOutlinePass {
+         final int vbo = GL11.glGetInteger(GL15.GL_ARRAY_BUFFER_BINDING);
+         final int unpack = GL11.glGetInteger(GL21.GL_PIXEL_UNPACK_BUFFER_BINDING);
+         final int active = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+-        final int[] textures = new int[2], viewport = new int[4], box = new int[4], colorWrite = new int[4];
++        final int[] textures = new int[3], viewport = new int[4], box = new int[4], colorWrite = new int[4];
+         final boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST), depthWrite = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
+         final boolean blend = GL11.glIsEnabled(GL11.GL_BLEND), cull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
+         final boolean scissor = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST), stencil = GL11.glIsEnabled(GL11.GL_STENCIL_TEST);
+@@ -254,7 +268,7 @@ final class EmotionOutlinePass {
+             GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
+             GL11.glGetIntegerv(GL11.GL_SCISSOR_BOX, box);
+             GL11.glGetIntegerv(GL11.GL_COLOR_WRITEMASK, colorWrite);
+-            for (int i = 0; i < 2; i++) {
++            for (int i = 0; i < textures.length; i++) {
+                 GL13.glActiveTexture(GL13.GL_TEXTURE0 + i);
+                 textures[i] = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+             }
+@@ -273,7 +287,7 @@ final class EmotionOutlinePass {
+             GL30.glBindVertexArray(vao);
+             GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vbo);
+             GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, unpack);
+-            for (int i = 0; i < 2; i++) {
++            for (int i = 0; i < textures.length; i++) {
+                 GL13.glActiveTexture(GL13.GL_TEXTURE0 + i);
+                 GL11.glBindTexture(GL11.GL_TEXTURE_2D, textures[i]);
+             }
+diff --git a/src/main/java/com/benji/oasiso/client/renderer/EmotionOutlineRenderer.java b/src/main/java/com/benji/oasiso/client/renderer/EmotionOutlineRenderer.java
+index 77488a8..d57e279 100644
+--- a/src/main/java/com/benji/oasiso/client/renderer/EmotionOutlineRenderer.java
++++ b/src/main/java/com/benji/oasiso/client/renderer/EmotionOutlineRenderer.java
+@@ -37,6 +37,7 @@ public class EmotionOutlineRenderer<T extends Entity & GeoAnimatable> extends Ge
+         this.color = color;
+     }
+ 
++    protected EmotionOutlinePass.Reveal reveal(T entity, float partial) { return null; }
+     protected boolean drawOutline(T entity) { return true; }
+     protected boolean useFlames(T entity) { return false; }
+     protected float outlineOpacity(T entity,float partial) { return OUTLINE_OPACITY; }
+@@ -71,7 +72,7 @@ public class EmotionOutlineRenderer<T extends Entity & GeoAnimatable> extends Ge
+         if (mesh.isEmpty() || !EmotionOutlineShaders.ready()) return;
+         int texture = Minecraft.getInstance().getTextureManager().getTexture(getTextureLocation(entity)).getId();
+         float time = (entity.tickCount + partial) / 20F + (entity.getId() & 255) * 1.37F;
+-        EmotionOutlinePass.draw(mesh, texture, minX, minY, maxX, maxY, crossesCamera, time, outlineOpacity(entity,partial), color, useFlames(entity));
++        EmotionOutlinePass.draw(mesh, texture, minX, minY, maxX, maxY, crossesCamera, time, outlineOpacity(entity,partial), color, useFlames(entity), reveal(entity, partial));
+         mesh.clear();
+     }
+ 
+diff --git a/src/main/java/com/benji/oasiso/client/renderer/MaronetteRenderer.java b/src/main/java/com/benji/oasiso/client/renderer/MaronetteRenderer.java
+index 9dd9ded..d0a11dc 100644
+--- a/src/main/java/com/benji/oasiso/client/renderer/MaronetteRenderer.java
++++ b/src/main/java/com/benji/oasiso/client/renderer/MaronetteRenderer.java
+@@ -32,6 +32,25 @@ public class MaronetteRenderer extends PixelBossRenderer<MaronetteEntity> {
+         super(renderManager, new MaronetteModel(), 0.5F);
+     }
+ 
++    @Override
++    protected boolean drawOutline(MaronetteEntity e) {
++        return e.isAlive() && !e.inIntro() && e.closesAt() > 0
++                && e.level().getGameTime() - e.closesAt() < MaronetteEntity.BURST_TICKS;
++    }
++
++    @Override
++    protected boolean useFlames(MaronetteEntity e) {
++        return false;
++    }
++
++    @Override
++    protected EmotionOutlinePass.Reveal reveal(MaronetteEntity e, float partial) {
++        long now = e.level().getGameTime();
++        float flash = e.openedAt() < 0 ? 0 : Mth.clamp(1 - (now - e.openedAt() + partial) / MaronetteEntity.FLASH_TICKS, 0F, 1F);
++        float burst = Mth.clamp((now - e.closesAt() + partial) / MaronetteEntity.BURST_TICKS, 0F, 1F);
++        return new EmotionOutlinePass.Reveal(0x00FFA7, flash * flash * (3 - 2 * flash), burst);
++    }
++
+     @Override
+     public void render(MaronetteEntity entity, float yaw, float partial, PoseStack pose,
+                        MultiBufferSource buffers, int light) {
+diff --git a/src/main/java/com/benji/oasiso/common/entity/MaronetteEntity.java b/src/main/java/com/benji/oasiso/common/entity/MaronetteEntity.java
+index 222faf8..a5bb208 100644
+--- a/src/main/java/com/benji/oasiso/common/entity/MaronetteEntity.java
++++ b/src/main/java/com/benji/oasiso/common/entity/MaronetteEntity.java
+@@ -1,6 +1,8 @@
+ package com.benji.oasiso.common.entity;
+ 
+ import com.benji.oasiso.ModSounds;
++import com.benji.oasiso.common.queen.DuelNetwork;
++import net.minecraft.world.damagesource.DamageTypes;
+ import com.benji.oasiso.common.cutscene.CutsceneActor;
+ import com.benji.oasiso.common.cutscene.CutsceneServer;
+ import com.benji.oasiso.common.entity.ai.BrotherReward;
+@@ -63,6 +65,54 @@ public class MaronetteEntity extends Monster implements PixelDissolve, MiniBossH
+     private static final float[] TAUNT_PITCH = {.88F, 1.00F, 1.14F};
+     private boolean introDone;
+ 
++    private static final EntityDataAccessor<Long> OPENED =
++            SynchedEntityData.defineId(MaronetteEntity.class, EntityDataSerializers.LONG);
++    private static final EntityDataAccessor<Long> CLOSES =
++            SynchedEntityData.defineId(MaronetteEntity.class, EntityDataSerializers.LONG);
++    public static final int FLASH_TICKS = 12, BURST_TICKS = 15;
++
++    public long openedAt() { return entityData.get(OPENED); }
++    public long closesAt() { return entityData.get(CLOSES); }
++
++    public boolean exposed() {
++        return level().getGameTime() < closesAt();
++    }
++
++    boolean canObserve() {
++        return isAlive() && !inIntro() && !exposed() && !isRemoved();
++    }
++
++    void expose() {
++        if (level().isClientSide || !canObserve()) return;
++        long now = level().getGameTime();
++        entityData.set(OPENED, now);
++        entityData.set(CLOSES, now + (15 + random.nextInt(16)) * 20L);
++        playSound(ModSounds.SOUL_DEATH.get(), 3F, 1F);
++    }
++
++    private void updateExposure() {
++        long end = closesAt();
++        if (end == 0 || !isAlive() || level().getGameTime() < end) return;
++        if (openedAt() >= 0) {
++            entityData.set(OPENED, -1L);
++            playSound(ModSounds.GIVER_IDLE1.get(), 3F, 1F);
++        }
++        if (level().getGameTime() - end >= BURST_TICKS) entityData.set(CLOSES, 0L);
++    }
++
++    @Override
++    public boolean hurt(DamageSource source, float amount) {
++        if (source.is(DamageTypes.GENERIC_KILL) || source.is(DamageTypes.FELL_OUT_OF_WORLD))
++            return super.hurt(source, amount);
++        if (inIntro() || !isAlive()) return false;
++        if (exposed()) return super.hurt(source, amount);
++        if (amount > 0 && source.getEntity() instanceof ServerPlayer attacker) {
++            DuelNetwork.watch(attacker, MaronetteWatch.HINT);
++            attacker.playNotifySound(ModSounds.APOL_SWING.get(), SoundSource.HOSTILE, 1F, 1F);
++        }
++        return false;
++    }
++
+     private Vec3 wind = Vec3.ZERO, lastWind = Vec3.ZERO;
+ 
+     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
+@@ -121,12 +171,20 @@ public class MaronetteEntity extends Monster implements PixelDissolve, MiniBossH
+     public void addAdditionalSaveData(CompoundTag tag) {
+         super.addAdditionalSaveData(tag);
+         tag.putBoolean("MaronetteIntroDone", introDone);
++        if (exposed()) {
++            tag.putLong("MaronetteOpened", openedAt());
++            tag.putLong("MaronetteCloses", closesAt());
++        }
+     }
+ 
+     @Override
+     public void readAdditionalSaveData(CompoundTag tag) {
+         super.readAdditionalSaveData(tag);
+         introDone = tag.getBoolean("MaronetteIntroDone");
++        if (tag.getLong("MaronetteCloses") > level().getGameTime()) {
++            entityData.set(OPENED, tag.getLong("MaronetteOpened"));
++            entityData.set(CLOSES, tag.getLong("MaronetteCloses"));
++        }
+     }
+ 
+     @Override
+@@ -311,6 +369,8 @@ public class MaronetteEntity extends Monster implements PixelDissolve, MiniBossH
+     protected void defineSynchedData() {
+         super.defineSynchedData();
+         entityData.define(INTRO_AT, 0L);
++        entityData.define(OPENED, -1L);
++        entityData.define(CLOSES, 0L);
+         entityData.define(ACTION, new CompoundTag());
+         entityData.define(BROKEN, 0);
+     }
+@@ -540,6 +600,7 @@ public class MaronetteEntity extends Monster implements PixelDissolve, MiniBossH
+ 
+     @Override
+     public void tick() {
++        if (!level().isClientSide) updateExposure();
+         startIntro();
+         super.tick();
+         if (!level().isClientSide && captive != null && (!isAlive() || isNoAi() || isPassenger())) {
+diff --git a/src/main/java/com/benji/oasiso/common/entity/MaronetteWatch.java b/src/main/java/com/benji/oasiso/common/entity/MaronetteWatch.java
+new file mode 100644
+index 0000000..b374119
+--- /dev/null
++++ b/src/main/java/com/benji/oasiso/common/entity/MaronetteWatch.java
+@@ -0,0 +1,109 @@
++package com.benji.oasiso.common.entity;
++
++import com.benji.oasiso.Oasiso;
++import com.benji.oasiso.common.queen.DuelNetwork;
++import net.minecraft.server.level.ServerPlayer;
++import net.minecraft.world.entity.Entity;
++import net.minecraft.world.item.Items;
++import net.minecraft.world.level.ClipContext;
++import net.minecraft.world.phys.AABB;
++import net.minecraft.world.phys.Vec3;
++import net.minecraftforge.event.TickEvent;
++import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
++import net.minecraftforge.eventbus.api.SubscribeEvent;
++import net.minecraftforge.fml.common.Mod;
++
++import java.util.Map;
++import java.util.UUID;
++import java.util.WeakHashMap;
++
++@Mod.EventBusSubscriber(modid = Oasiso.MODID)
++public final class MaronetteWatch {
++    public static final int HINT = -2, COMPLETE = -1, CLEAR = 0;
++    public static final double RANGE = 48;
++    private static final int REQUIRED = 160, PENALTY = 40, GRACE = 100;
++    private static final Map<ServerPlayer, Focus> watching = new WeakHashMap<>();
++
++    private static final class Focus {
++        final int id;
++        final UUID uuid;
++        int ticks, frame;
++        long resetAt;
++
++        Focus(MaronetteEntity boss) {
++            id = boss.getId();
++            uuid = boss.getUUID();
++        }
++
++        void update(ServerPlayer player) {
++            int next = (ticks + 19) / 20;
++            if (frame != next) {
++                frame = next;
++                DuelNetwork.watch(player, frame);
++            }
++        }
++    }
++
++    @SubscribeEvent
++    public static void leave(EntityLeaveLevelEvent event) {
++        if (event.getEntity() instanceof ServerPlayer p) watching.remove(p);
++    }
++
++    @SubscribeEvent
++    public static void tick(TickEvent.PlayerTickEvent event) {
++        if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer p)) return;
++        Focus f = watching.get(p);
++        boolean active = p.isAlive() && !p.isSpectator() && p.isUsingItem() && p.getUseItem().is(Items.SPYGLASS);
++        if (!active && f == null) return;
++        long now = p.level().getGameTime();
++        if (f != null && (!p.isAlive() || p.isSpectator() || (f.resetAt != 0 && now >= f.resetAt)
++                || !(p.level().getEntity(f.id) instanceof MaronetteEntity old)
++                || !old.getUUID().equals(f.uuid) || !old.canObserve())) {
++            watching.remove(p);
++            DuelNetwork.watch(p, CLEAR);
++            f = null;
++        }
++
++        MaronetteEntity target = active ? aim(p) : null;
++        if (target == null) {
++            if (f != null && f.resetAt == 0) {
++                f.resetAt = now + GRACE;
++                f.ticks = Math.max(0, f.ticks - PENALTY);
++                f.update(p);
++                if (f.ticks == 0) watching.remove(p);
++            }
++            return;
++        }
++        if (f == null || f.id != target.getId()) {
++            f = new Focus(target);
++            watching.put(p, f);
++        }
++        f.resetAt = 0;
++        if (++f.ticks >= REQUIRED) {
++            watching.remove(p);
++            target.expose();
++            DuelNetwork.watch(p, COMPLETE);
++        } else f.update(p);
++    }
++
++    // Use the first pickable entity along the actual sight line, clipped at the first wall.
++    private static MaronetteEntity aim(ServerPlayer p) {
++        Vec3 from = p.getEyePosition(), end = from.add(p.getLookAngle().scale(RANGE));
++        Vec3 to = p.level().clip(new ClipContext(from, end, ClipContext.Block.COLLIDER,
++                ClipContext.Fluid.NONE, p)).getLocation();
++        Entity first = null;
++        double nearest = from.distanceToSqr(to);
++        for (Entity e : p.level().getEntities(p, new AABB(from, to).inflate(1),
++                e -> e.isPickable() && !e.isSpectator() && !e.isPassengerOfSameVehicle(p))) {
++            AABB box = e.getBoundingBox().inflate(e.getPickRadius());
++            Vec3 hit = box.contains(from) ? from : box.clip(from, to).orElse(null);
++            if (hit == null) continue;
++            double distance = from.distanceToSqr(hit);
++            if (distance <= nearest) {
++                nearest = distance;
++                first = e;
++            }
++        }
++        return first instanceof MaronetteEntity boss && boss.canObserve() && !boss.isInvisibleTo(p) ? boss : null;
++    }
++}
+diff --git a/src/main/java/com/benji/oasiso/common/queen/DuelNetwork.java b/src/main/java/com/benji/oasiso/common/queen/DuelNetwork.java
+index 84d7c95..bfdba8f 100644
+--- a/src/main/java/com/benji/oasiso/common/queen/DuelNetwork.java
++++ b/src/main/java/com/benji/oasiso/common/queen/DuelNetwork.java
+@@ -19,6 +19,12 @@ public final class DuelNetwork {
+ 
+     private static final SimpleChannel NET = NetworkRegistry.newSimpleChannel(ResourceLocation.fromNamespaceAndPath("oasiso", "queen_duel"), () -> "1", "1"::equals, "1"::equals);
+ 
++    private record Watch(int frame) {}
++
++    public static void watch(ServerPlayer player, int frame) {
++        NET.send(PacketDistributor.PLAYER.with(() -> player), new Watch(frame));
++    }
++
+     private record ChainTap(int boss, long start) {}
+ 
+     public static void chainTap(int boss, long start) {
+@@ -65,6 +71,12 @@ public final class DuelNetwork {
+                 });
+                 c.setPacketHandled(true);
+             }, Optional.of(NetworkDirection.PLAY_TO_SERVER));
++            NET.registerMessage(3, Watch.class, (m, b) -> b.writeByte(m.frame), b -> new Watch(b.readByte()), (m, ctx) -> {
++                var c = ctx.get();
++                c.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
++                        com.benji.oasiso.client.ketel.SpyglassHud.receive(m.frame)));
++                c.setPacketHandled(true);
++            }, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+         });
+     }
+ 
+diff --git a/src/main/resources/assets/oasiso/shaders/core/emotion_outline.fsh b/src/main/resources/assets/oasiso/shaders/core/emotion_outline.fsh
+index 312f93f..cca1b51 100644
+--- a/src/main/resources/assets/oasiso/shaders/core/emotion_outline.fsh
++++ b/src/main/resources/assets/oasiso/shaders/core/emotion_outline.fsh
+@@ -1,6 +1,8 @@
+ #version 150
+ uniform sampler2D Sampler0;
+ uniform sampler2D Sampler1;
++uniform sampler2D Sampler2;
++uniform vec3 Reveal; // enabled, flash opacity, burst phase
+ uniform vec2 FieldSize;
+ uniform vec2 Origin;
+ uniform float WidthScale;
+@@ -12,15 +14,53 @@ in vec2 texCoord;
+ out vec4 fragColor;
+ const int BAYER[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);
+ void main(){
+-    if(texture(Sampler0,texCoord).a>0.1)discard;
++    bool watching = Reveal.x > .5;
++    if(texture(Sampler0,texCoord).a>0.1){
++        if(!watching || Reveal.y<=0.0) discard;
++        // Sample full-resolution model depth for the solid flash, even at thin edges.
++        gl_FragDepth=max(0.0,texture(Sampler2,texCoord).r-.000002);
++        fragColor=vec4(EmotionColor,Reveal.y);
++        return;
++    }
++    vec2 source=texCoord;
++    float burst=smoothstep(.16,1.0,Reveal.z);
++    float seed=0.0;
++    if(watching && burst>0.0){
++        // Inverse-map moving pixel clusters back onto the original silhouette.
++        vec2 p=floor(texCoord*FieldSize)-Origin;
++        p.y+=10.0*burst*burst;
++        float sector=floor(atan(p.y,p.x+.0001)*22.0);
++        float speed=fract(sin(35.17*sector+2.7)*4382.397);
++        vec2 shift=p/max(1.0,length(p))*(12.0+19.0*speed)*burst;
++        vec2 cell=floor((p-shift)/2.0);
++        seed=fract(sin(dot(cell,vec2(17.57,41.93)))*4812.51);
++        source=(cell*2.0+1.0+Origin)/FieldSize;
++        if(any(lessThan(source,vec2(0))) || any(greaterThan(source,vec2(1))) ||
++                texture(Sampler0,source).a>.1 || seed<burst*.8) discard;
++    }
+     float best=64.0,depth=1.0;
+     for(int y=-16;y<=16;y++){
+-        vec2 uv=texCoord+vec2(0.0,float(y))/FieldSize;
++        vec2 uv=source+vec2(0.0,float(y))/FieldSize;
+         if(any(lessThan(uv,vec2(0.0)))||any(greaterThan(uv,vec2(1.0))))continue;
+         vec2 field=texture(Sampler1,uv).rg;
+         float d=length(vec2(field.x,float(y)));
+         if(d<best){best=d;depth=field.y;}
+     }
++    if(watching){
++        vec2 p=floor(source*FieldSize)-Origin;
++        float pulse=.5+.5*sin(Time*10.5);
++        float wave=.8*sin(p.y*.19+Time*4.6)+.53*sin(p.x*.14-Time*5.2);
++        float pop=sin(3.14159265*min(1.0,Reveal.z/.34));
++        float width=WidthScale*(3.6+1.8*pulse+wave+4.2*pop);
++        float density=1.0-smoothstep(width-.8,width+1.4,best);
++        ivec2 cell=ivec2(floor(gl_FragCoord.xy/2.0));
++        float d=(float(BAYER[(cell.x&3)+4*(cell.y&3)])+.5)/16.0;
++        float fade=1.0-burst;
++        if(depth>=1.0 || density*(.69+.31*pulse+.36*pop)*fade<d) discard;
++        fragColor=vec4(EmotionColor, min(1.0,.62+.38*pulse+.55*pop)*fade);
++        gl_FragDepth=max(0.0,depth-.000002);
++        return;
++    }
+     if(RageFlames!=0){
+         vec2 p=floor(texCoord*FieldSize)-Origin;
+         float pulse=0.5+0.5*sin(Time*14.0);
+diff --git a/src/main/resources/assets/oasiso/shaders/core/emotion_outline.json b/src/main/resources/assets/oasiso/shaders/core/emotion_outline.json
+index d6a77df..8c45953 100644
+--- a/src/main/resources/assets/oasiso/shaders/core/emotion_outline.json
++++ b/src/main/resources/assets/oasiso/shaders/core/emotion_outline.json
+@@ -11,9 +11,18 @@
+     },
+     {
+       "name": "Sampler1"
++    },
++    {
++      "name": "Sampler2"
+     }
+   ],
+   "uniforms": [
++    {
++      "name": "Reveal",
++      "type": "float",
++      "count": 3,
++      "values": [0, 0, 0]
++    },
+     {
+       "name": "FieldSize",
+       "type": "float",

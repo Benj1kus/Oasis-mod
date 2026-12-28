@@ -1,6 +1,8 @@
 package com.benji.oasiso.common.entity;
 
 import com.benji.oasiso.ModSounds;
+import com.benji.oasiso.common.queen.DuelNetwork;
+import net.minecraft.world.damagesource.DamageTypes;
 import com.benji.oasiso.common.cutscene.CutsceneActor;
 import com.benji.oasiso.common.cutscene.CutsceneServer;
 import com.benji.oasiso.common.entity.ai.BrotherReward;
@@ -63,6 +65,54 @@ public class MaronetteEntity extends Monster implements PixelDissolve, MiniBossH
     private static final float[] TAUNT_PITCH = {.88F, 1.00F, 1.14F};
     private boolean introDone;
 
+    private static final EntityDataAccessor<Long> OPENED =
+            SynchedEntityData.defineId(MaronetteEntity.class, EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<Long> CLOSES =
+            SynchedEntityData.defineId(MaronetteEntity.class, EntityDataSerializers.LONG);
+    public static final int FLASH_TICKS = 12, BURST_TICKS = 15;
+
+    public long openedAt() { return entityData.get(OPENED); }
+    public long closesAt() { return entityData.get(CLOSES); }
+
+    public boolean exposed() {
+        return level().getGameTime() < closesAt();
+    }
+
+    boolean canObserve() {
+        return isAlive() && !inIntro() && !exposed() && !isRemoved();
+    }
+
+    void expose() {
+        if (level().isClientSide || !canObserve()) return;
+        long now = level().getGameTime();
+        entityData.set(OPENED, now);
+        entityData.set(CLOSES, now + (15 + random.nextInt(16)) * 20L);
+        playSound(ModSounds.SOUL_DEATH.get(), 3F, 1F);
+    }
+
+    private void updateExposure() {
+        long end = closesAt();
+        if (end == 0 || !isAlive() || level().getGameTime() < end) return;
+        if (openedAt() >= 0) {
+            entityData.set(OPENED, -1L);
+            playSound(ModSounds.GIVER_IDLE1.get(), 3F, 1F);
+        }
+        if (level().getGameTime() - end >= BURST_TICKS) entityData.set(CLOSES, 0L);
+    }
+
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        if (source.is(DamageTypes.GENERIC_KILL) || source.is(DamageTypes.FELL_OUT_OF_WORLD))
+            return super.hurt(source, amount);
+        if (inIntro() || !isAlive()) return false;
+        if (exposed()) return super.hurt(source, amount);
+        if (amount > 0 && source.getEntity() instanceof ServerPlayer attacker) {
+            DuelNetwork.watch(attacker, MaronetteWatch.HINT);
+            attacker.playNotifySound(ModSounds.APOL_SWING.get(), SoundSource.HOSTILE, 1F, 1F);
+        }
+        return false;
+    }
+
     private Vec3 wind = Vec3.ZERO, lastWind = Vec3.ZERO;
 
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
@@ -121,12 +171,20 @@ public class MaronetteEntity extends Monster implements PixelDissolve, MiniBossH
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putBoolean("MaronetteIntroDone", introDone);
+        if (exposed()) {
+            tag.putLong("MaronetteOpened", openedAt());
+            tag.putLong("MaronetteCloses", closesAt());
+        }
     }
 
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         introDone = tag.getBoolean("MaronetteIntroDone");
+        if (tag.getLong("MaronetteCloses") > level().getGameTime()) {
+            entityData.set(OPENED, tag.getLong("MaronetteOpened"));
+            entityData.set(CLOSES, tag.getLong("MaronetteCloses"));
+        }
     }
 
     @Override
@@ -311,6 +369,8 @@ public class MaronetteEntity extends Monster implements PixelDissolve, MiniBossH
     protected void defineSynchedData() {
         super.defineSynchedData();
         entityData.define(INTRO_AT, 0L);
+        entityData.define(OPENED, -1L);
+        entityData.define(CLOSES, 0L);
         entityData.define(ACTION, new CompoundTag());
         entityData.define(BROKEN, 0);
     }
@@ -540,6 +600,7 @@ public class MaronetteEntity extends Monster implements PixelDissolve, MiniBossH
 
     @Override
     public void tick() {
+        if (!level().isClientSide) updateExposure();
         startIntro();
         super.tick();
         if (!level().isClientSide && captive != null && (!isAlive() || isNoAi() || isPassenger())) {

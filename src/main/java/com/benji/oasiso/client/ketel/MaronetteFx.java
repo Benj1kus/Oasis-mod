@@ -233,7 +233,7 @@ public final class MaronetteFx {
     }
 
     private static final int SHADOW = 0x0A0E14, ASH = 0x091A26, TEAL = 0x0D3333;
-    private static final double SMOKE_SIZE = 2.0, SMOKE_ALPHA = .80, DRAG = 3.2;
+    private static final double SMOKE_SIZE = 1.0, SMOKE_ALPHA = .80, DRAG = 3.2;
 
     private record Cell(int x, int y, double r, double cos, double sin, double edge, double warp, double d) {
     }

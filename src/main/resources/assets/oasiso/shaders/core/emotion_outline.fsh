@@ -1,6 +1,8 @@
 #version 150
 uniform sampler2D Sampler0;
 uniform sampler2D Sampler1;
+uniform sampler2D Sampler2;
+uniform vec3 Reveal; // enabled, flash opacity, burst phase
 uniform vec2 FieldSize;
 uniform vec2 Origin;
 uniform float WidthScale;
@@ -12,14 +14,52 @@ in vec2 texCoord;
 out vec4 fragColor;
 const int BAYER[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);
 void main(){
-    if(texture(Sampler0,texCoord).a>0.1)discard;
+    bool watching = Reveal.x > .5;
+    if(texture(Sampler0,texCoord).a>0.1){
+        if(!watching || Reveal.y<=0.0) discard;
+        // Sample full-resolution model depth for the solid flash, even at thin edges.
+        gl_FragDepth=max(0.0,texture(Sampler2,texCoord).r-.000002);
+        fragColor=vec4(EmotionColor,Reveal.y);
+        return;
+    }
+    vec2 source=texCoord;
+    float burst=smoothstep(.16,1.0,Reveal.z);
+    float seed=0.0;
+    if(watching && burst>0.0){
+        // Inverse-map moving pixel clusters back onto the original silhouette.
+        vec2 p=floor(texCoord*FieldSize)-Origin;
+        p.y+=10.0*burst*burst;
+        float sector=floor(atan(p.y,p.x+.0001)*22.0);
+        float speed=fract(sin(35.17*sector+2.7)*4382.397);
+        vec2 shift=p/max(1.0,length(p))*(12.0+19.0*speed)*burst;
+        vec2 cell=floor((p-shift)/2.0);
+        seed=fract(sin(dot(cell,vec2(17.57,41.93)))*4812.51);
+        source=(cell*2.0+1.0+Origin)/FieldSize;
+        if(any(lessThan(source,vec2(0))) || any(greaterThan(source,vec2(1))) ||
+                texture(Sampler0,source).a>.1 || seed<burst*.8) discard;
+    }
     float best=64.0,depth=1.0;
     for(int y=-16;y<=16;y++){
-        vec2 uv=texCoord+vec2(0.0,float(y))/FieldSize;
+        vec2 uv=source+vec2(0.0,float(y))/FieldSize;
         if(any(lessThan(uv,vec2(0.0)))||any(greaterThan(uv,vec2(1.0))))continue;
         vec2 field=texture(Sampler1,uv).rg;
         float d=length(vec2(field.x,float(y)));
         if(d<best){best=d;depth=field.y;}
+    }
+    if(watching){
+        vec2 p=floor(source*FieldSize)-Origin;
+        float pulse=.5+.5*sin(Time*10.5);
+        float wave=.8*sin(p.y*.19+Time*4.6)+.53*sin(p.x*.14-Time*5.2);
+        float pop=sin(3.14159265*min(1.0,Reveal.z/.34));
+        float width=WidthScale*(3.6+1.8*pulse+wave+4.2*pop);
+        float density=1.0-smoothstep(width-.8,width+1.4,best);
+        ivec2 cell=ivec2(floor(gl_FragCoord.xy/2.0));
+        float d=(float(BAYER[(cell.x&3)+4*(cell.y&3)])+.5)/16.0;
+        float fade=1.0-burst;
+        if(depth>=1.0 || density*(.69+.31*pulse+.36*pop)*fade<d) discard;
+        fragColor=vec4(EmotionColor, min(1.0,.62+.38*pulse+.55*pop)*fade);
+        gl_FragDepth=max(0.0,depth-.000002);
+        return;
     }
     if(RageFlames!=0){
         vec2 p=floor(texCoord*FieldSize)-Origin;
