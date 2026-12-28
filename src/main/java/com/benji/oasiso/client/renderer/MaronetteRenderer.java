@@ -1,7 +1,5 @@
 package com.benji.oasiso.client.renderer;
 
-import com.benji.oasiso.client.layer.GlowmaskLayer;
-import com.benji.oasiso.client.light.BoneLightEntityRenderer;
 import com.benji.oasiso.client.model.MaronetteModel;
 import com.benji.oasiso.common.entity.MaronetteEntity;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -23,7 +21,7 @@ import software.bernie.geckolib.cache.object.GeoQuad;
 import java.util.ArrayList;
 import java.util.List;
 
-public class MaronetteRenderer extends BoneLightEntityRenderer<MaronetteEntity> {
+public class MaronetteRenderer extends PixelBossRenderer<MaronetteEntity> {
     private static final int[] TRIANGLES = {0, 1, 2, 0, 2, 3};
     private boolean inHead, clipped;
     private List<float[]> head;
@@ -31,9 +29,7 @@ public class MaronetteRenderer extends BoneLightEntityRenderer<MaronetteEntity> 
     private float minX, minY, maxX, maxY;
 
     public MaronetteRenderer(EntityRendererProvider.Context renderManager) {
-        super(renderManager, new MaronetteModel());
-        this.shadowRadius = 0.5f;
-        addRenderLayer(new GlowmaskLayer<>(this));
+        super(renderManager, new MaronetteModel(), 0.5F);
     }
 
     @Override
@@ -41,7 +37,7 @@ public class MaronetteRenderer extends BoneLightEntityRenderer<MaronetteEntity> 
                        MultiBufferSource buffers, int light) {
         var mc = Minecraft.getInstance();
         var camera = mc.gameRenderer.getMainCamera();
-        boolean capture = LateOutlineQueue.isCollecting() && EntropyCreatureShaders.mask != null
+        boolean capture = entity.isAlive() && LateOutlineQueue.isCollecting() && EntropyCreatureShaders.mask != null
                 && EntropyCreatureShaders.maronetteFire != null && !entity.isInvisible()
                 && camera.getPosition().distanceToSqr(entity.position()) <= 64 * 64;
         if (!capture) {

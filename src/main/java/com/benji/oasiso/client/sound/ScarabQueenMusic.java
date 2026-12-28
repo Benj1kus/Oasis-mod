@@ -4,6 +4,7 @@ import com.benji.oasiso.ModSounds;
 import com.benji.oasiso.Oasiso;
 import com.benji.oasiso.common.entity.RalseiaEntity;
 import com.benji.oasiso.common.entity.ScarabQueenEntity;
+import com.benji.oasiso.common.entity.MaronetteEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
@@ -49,6 +50,8 @@ public final class ScarabQueenMusic {
                     music = ModSounds.SCARABQ_THEME.get();
                 } else if (entity instanceof RalseiaEntity boss && boss.tickCount >= 5 && boss.showMiniBossHealthBar()) {
                     music = ModSounds.RALSEIA_THEME.get();
+                } else if (entity instanceof MaronetteEntity maronette && maronette.tickCount >= 5 && maronette.showMiniBossHealthBar()) {
+                    music = ModSounds.MARONETTE_THEME.get();
                 } else continue;
 
                 double distance = mc.player.distanceToSqr(entity);

@@ -1,6 +1,9 @@
 package com.benji.oasiso.common.entity;
 
 import com.benji.oasiso.ModSounds;
+import com.benji.oasiso.common.cutscene.CutsceneActor;
+import com.benji.oasiso.common.cutscene.CutsceneServer;
+import com.benji.oasiso.common.entity.ai.BrotherReward;
 import com.benji.oasiso.common.queen.QueenDuel;
 import com.benji.oasiso.common.queen.QueenSand;
 import com.benji.oasiso.common.soulcast.SoulCast;
@@ -17,6 +20,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
@@ -30,14 +34,13 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
-import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.core.animation.AnimatableManager;
 import software.bernie.geckolib.core.animation.AnimationController;
 import software.bernie.geckolib.core.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
-public class MaronetteEntity extends Monster implements GeoEntity, GlowmaskEntity, MiniBossHealthBar {
+public class MaronetteEntity extends Monster implements PixelDissolve, MiniBossHealthBar, CutsceneActor {
     private static final double HOVER_HEIGHT = 5.0, BOB = .16;
     private static final int FRAME_TICKS = 4;
     private static final ResourceLocation[] BASE = frames("textures/entity/maronette");
@@ -52,6 +55,14 @@ public class MaronetteEntity extends Monster implements GeoEntity, GlowmaskEntit
         return result;
     }
 
+    private static final ResourceLocation INTRO_ID = ResourceLocation.fromNamespaceAndPath(Oasiso.MODID, "maronette");
+    private static final ResourceLocation BARREL = ResourceLocation.fromNamespaceAndPath(Oasiso.MODID, "chests/maronette_barrel");
+    private static final EntityDataAccessor<Long> INTRO_AT =
+            SynchedEntityData.defineId(MaronetteEntity.class, EntityDataSerializers.LONG);
+    private static final RawAnimation INTRO = RawAnimation.begin().thenPlayAndHold("intro");
+    private static final float[] TAUNT_PITCH = {.88F, 1.00F, 1.14F};
+    private boolean introDone;
+
     private Vec3 wind = Vec3.ZERO, lastWind = Vec3.ZERO;
 
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
@@ -62,9 +73,66 @@ public class MaronetteEntity extends Monster implements GeoEntity, GlowmaskEntit
 
     @Override
     public boolean showMiniBossHealthBar() {
-        return isAlive();
+        return isAlive() && !inIntro();
     }
 
+    public boolean inIntro() {
+        return entityData.get(INTRO_AT) != 0L;
+    }
+
+    private void startIntro() {
+        if (level().isClientSide || introDone || !isAlive() || isNoAi() || isPassenger()) return;
+        for (Player p : level().players()) {
+            if (p.isAlive() && !p.isSpectator() && distanceToSqr(p) <= 32 * 32) {
+                introDone = true;
+                CutsceneServer.begin(this, INTRO_ID);
+                return;
+            }
+        }
+    }
+
+    @Override
+    public void setCutscene(String animation, long startTick) {
+        introDone = true;
+        entityData.set(INTRO_AT, startTick);
+        yBodyRot = yHeadRot = getYRot();
+        setDeltaMovement(Vec3.ZERO);
+    }
+
+    @Override
+    public void endCutscene() {
+        if (!inIntro()) return;
+        entityData.set(INTRO_AT, 0L);
+        finish(26);
+    }
+
+    @Override
+    public boolean isPushable() {
+        return super.isPushable() && !inIntro();
+    }
+
+    @Override
+    public void travel(Vec3 input) {
+        if (inIntro()) setDeltaMovement(Vec3.ZERO);
+        else super.travel(input);
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putBoolean("MaronetteIntroDone", introDone);
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        introDone = tag.getBoolean("MaronetteIntroDone");
+    }
+
+    @Override
+    protected void tickDeath() {
+        PixelDissolve.tick(this, world -> BrotherReward.finish(world, this, BARREL));
+    }
 
     private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("idle");
     private static final RawAnimation POSES = RawAnimation.begin().thenPlayAndHold("poses");
@@ -242,6 +310,7 @@ public class MaronetteEntity extends Monster implements GeoEntity, GlowmaskEntit
     @Override
     protected void defineSynchedData() {
         super.defineSynchedData();
+        entityData.define(INTRO_AT, 0L);
         entityData.define(ACTION, new CompoundTag());
         entityData.define(BROKEN, 0);
     }
@@ -390,7 +459,7 @@ public class MaronetteEntity extends Monster implements GeoEntity, GlowmaskEntit
     private void strike(int pose) {
         boolean pulse = pose > 0;
         double radius = pulse ? POSE_RADIUS : WHIP_RADIUS;
-        if (pulse) playSound(ModSounds.TAUNT.get(), 1.6F, 1F);
+        if (pulse) playSound(ModSounds.TAUNT.get(), 1.6F, TAUNT_PITCH[pose - 1] + (random.nextFloat() - .5F) * .06F);
         else {
             int count = ends();
             float volume = 1.4F / (float) Math.sqrt(count);
@@ -453,7 +522,7 @@ public class MaronetteEntity extends Monster implements GeoEntity, GlowmaskEntit
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
-        if (!isAlive() || isPassenger()) return;
+        if (!isAlive() || isPassenger() || inIntro()) return;
         setNoGravity(true);
         fallDistance = 0;
         Vec3 pos = position();
@@ -468,8 +537,10 @@ public class MaronetteEntity extends Monster implements GeoEntity, GlowmaskEntit
         setDeltaMovement(step.x, vy, step.z);
     }
 
+
     @Override
     public void tick() {
+        startIntro();
         super.tick();
         if (!level().isClientSide && captive != null && (!isAlive() || isNoAi() || isPassenger())) {
             captive = null;
@@ -490,11 +561,35 @@ public class MaronetteEntity extends Monster implements GeoEntity, GlowmaskEntit
         return lastWind.lerp(wind, partial);
     }
 
+
+    @Override
+    protected SoundEvent getAmbientSound() {
+
+        SoundEvent[] sounds = {ModSounds.BROS_IDLE1.get(), ModSounds.BROS_IDLE2.get(), ModSounds.BROS_IDLE3.get()};
+
+        return sounds[this.random.nextInt(sounds.length)];
+    }
+
+    @Override
+    protected SoundEvent getHurtSound(DamageSource damageSourceIn) {
+        return ModSounds.TITANA_HIT.get();
+    }
+
+    @Override
+    protected SoundEvent getDeathSound() {
+        return ModSounds.BROS_DEAD.get();
+    }
+
+
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "controller", BLEND,
-                event -> event.setAndContinue(action() == POSE ? POSES : IDLE)));
+        controllers.add(new AnimationController<MaronetteEntity>(this, "controller", BLEND, event -> {
+            boolean playing = inIntro() && level().getGameTime() >= entityData.get(INTRO_AT);
+            event.getController().transitionLength(playing ? 0 : BLEND);
+            return event.setAndContinue(playing ? INTRO : action() == POSE ? POSES : IDLE);
+        }));
     }
+
 
     private int frame() {
         return (tickCount / FRAME_TICKS) % BASE.length;

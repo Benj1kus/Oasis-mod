@@ -142,7 +142,7 @@ public final class MaronetteFx {
         rig.seen = boss.level().getGameTime() + (double) t;
         if (boss.action() == MaronetteEntity.POSE) return;
         rig.stage = 0;
-        if (boss.action() == MaronetteEntity.REST) return;
+        if (boss.action() == MaronetteEntity.REST && !boss.inIntro()) return;
         GeoBone bone = e.getModel().getBone("chains").orElse(null);
         if (bone == null) return;
         PoseStack stack = new PoseStack();
@@ -202,7 +202,7 @@ public final class MaronetteFx {
             if (smoke) for (var entry : rigs.entrySet()) {
                 var boss = entry.getKey();
                 if (!boss.isInvisible() && boss.isAlive() && now - entry.getValue().seen <= 1)
-                    smoke(b, m, boss, eye, right, up, t);
+                    smoke(b, m, boss, entry.getValue(), eye, right, up, t);
             }
             for (Wave w : waves) square(b, m, w, eye, now - w.start);
             for (Flash f : sparks) lightning(b, m, f.at.subtract(eye), right, up, now - f.start);
@@ -255,8 +255,10 @@ public final class MaronetteFx {
         return cells.toArray(Cell[]::new);
     }
 
-    private static void smoke(BufferBuilder b, Matrix4f m, MaronetteEntity boss, Vec3 eye, Vec3 right, Vec3 up, float t) {
-        Vec3 center = boss.getPosition(t).add(0, 1.5, 0).subtract(eye);
+    private static void smoke(BufferBuilder b, Matrix4f m, MaronetteEntity boss, Rig rig, Vec3 eye, Vec3 right, Vec3 up, float t) {
+        Vec3 center = boss.inIntro() && rig.pivot != null
+                ? rig.pivot.add(0, .26, 0).subtract(eye)
+                : boss.getPosition(t).add(0, 1.5, 0).subtract(eye);
         double distance = center.length();
         if (distance >= 64 || distance < .1) return;
         double opacity = SMOKE_ALPHA * Math.min(1, (64 - distance) / 12);

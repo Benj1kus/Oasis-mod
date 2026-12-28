@@ -80,6 +80,15 @@
     ]
   },
 
+  "maronette_theme": {
+    "sounds": [
+      {
+        "name": "oasiso:maronette_theme",
+        "stream": true
+      }
+    ]
+  },
+
   "entropy1": { "sounds": [ "oasiso:entropy1" ] },
   "entropy2": { "sounds": [ "oasiso:entropy2" ] },
   "entropy3": { "sounds": [ "oasiso:entropy3" ] },

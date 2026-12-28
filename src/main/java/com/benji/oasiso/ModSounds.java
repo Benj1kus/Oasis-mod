@@ -224,6 +224,7 @@ public class ModSounds {
     public static final RegistryObject<SoundEvent> CHAIN_BUILD = registerSoundEvent("chain_build");
     public static final RegistryObject<SoundEvent> CHAIN_BREAK = registerSoundEvent("chain_break");
     public static final RegistryObject<SoundEvent> CHAIN_COMP = registerSoundEvent("chain_comp");
+    public static final RegistryObject<SoundEvent> MARONETTE_THEME = registerSoundEvent("maronette_theme");
 
     public static final RegistryObject<SoundEvent> SCARAB_IDLE = registerSoundEvent("scarab_idle");
     public static final RegistryObject<SoundEvent> SCARAB_IDLE2 = registerSoundEvent("scarab_idle2");
