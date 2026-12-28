@@ -21,7 +21,7 @@ import software.bernie.geckolib.core.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 public class MaronetteEntity extends Monster implements GeoEntity, GlowmaskEntity, MiniBossHealthBar {
-    private static final double HOVER_HEIGHT = 3.0, BOB = .16;
+    private static final double HOVER_HEIGHT = 5.0, BOB = .16;
     private static final int FRAME_TICKS = 4;
     private static final ResourceLocation[] BASE = frames("textures/entity/maronette");
     private static final ResourceLocation[] GLOW = frames("textures/entity/emissive/maronette_emissive");
