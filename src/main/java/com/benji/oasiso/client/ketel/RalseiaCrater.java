@@ -47,13 +47,24 @@ public final class RalseiaCrater {
                         Chip chip) {
     }
 
+    private record Profile(double radius, double depth, double rim, double chaos) {}
+    private static final Profile DEFAULT = new Profile(RADIUS, DEPTH, RIM, 1);
+    private static final Profile[] MARONETTE = {
+            new Profile(2.55, .50, .64, .85), // whip
+            new Profile(3.45, .66, .84, 1.00),
+            new Profile(4.85, .95, 1.23, 1.24),
+            new Profile(6.30, 1.31, 1.65, 1.52)
+    };
+
     private static final class Field {
+        final int owner;
         final long born;
         final Vec3 origin;
         final List<Tile> tiles;
         int nextBurst;
 
-        Field(long born, Vec3 origin, List<Tile> tiles) {
+        Field(long born, Vec3 origin, List<Tile> tiles, int owner) {
+            this.owner = owner;
             this.born = born;
             this.origin = origin;
             this.tiles = tiles;
@@ -61,21 +72,21 @@ public final class RalseiaCrater {
         }
     }
 
-    private static Tile makeTile(BlockPos pos, BlockState state, Vec3 origin, double r, double nearest, Random rng) {
+    private static Tile makeTile(BlockPos pos, BlockState state, Vec3 origin, double r, double nearest, Random rng, Profile profile) {
         double dx = pos.getX() + .5 - origin.x, dz = pos.getZ() + .5 - origin.z;
-        double wave = Math.max(0, (r - nearest) / (RADIUS - nearest));
+        double wave = Math.max(0, (r - nearest) / (profile.radius - nearest));
         double delay = wave * WAVE_TICKS;
-        double lip = BOWL + .38 * (rng.nextDouble() - .5);
+        double lip = BOWL * (profile.radius / RADIUS) + .38 * profile.chaos * (rng.nextDouble() - .5);
         double height;
         if (r < lip) {
             double f = (r * r - nearest * nearest) / (lip * lip - nearest * nearest);
-            double noise = (rng.nextDouble() - .5) * .34 * Math.min(1, wave * 5);
-            height = -Math.min(DEPTH, Math.max(.045, DEPTH * (1 - f) + noise));
+            double noise = (rng.nextDouble() - .5) * .34 * profile.chaos * Math.min(1, wave * 5);
+            height = -Math.min(profile.depth, Math.max(.045, profile.depth * (1 - f) + noise));
         } else {
-            double f = (r - lip) / (RADIUS - lip);
-            height = RIM * (.12 + .88 * Math.sin(Math.PI * f * .92)) * (.70 + .60 * rng.nextDouble());
+            double f = (r - lip) / (profile.radius - lip);
+            height = profile.rim * (.12 + .88 * Math.sin(Math.PI * f * .92)) * (.70 + .60 * rng.nextDouble());
         }
-        float tilt = height > 0 ? .39F : .29F;
+        float tilt = (float) profile.chaos * (height > 0 ? .39F : .29F);
         float pitch = (rng.nextFloat() * 2 - 1) * tilt;
         float roll = (rng.nextFloat() * 2 - 1) * tilt;
         float yaw = (rng.nextFloat() * 2 - 1) * .32F;
@@ -89,6 +100,25 @@ public final class RalseiaCrater {
     }
 
     static void impact(Vec3 origin, int victim) {
+        create(origin, victim, DEFAULT, -1, null);
+    }
+
+    static void maronette(int owner, Vec3[] centers, int stage) {
+        if (stage > 0) fields.removeIf(f -> f.owner == owner);
+        for (Vec3 center : centers)
+            create(center, -1, MARONETTE[stage], owner, centers);
+    }
+
+    private static boolean nearerOther(BlockPos p, Vec3 center, Vec3[] centers, double radius) {
+        for (Vec3 other : centers) {
+            if (other == center) continue;
+            double d = Math.hypot(p.getX() + .5 - other.x, p.getZ() + .5 - other.z);
+            if (d < radius || (d == radius && (other.x < center.x || other.x == center.x && other.z < center.z))) return true;
+        }
+        return false;
+    }
+
+    private static void create(Vec3 origin, int victim, Profile profile, int owner, Vec3[] centers) {
         var mc = Minecraft.getInstance();
         var level = mc.level;
         if (level == null) return;
@@ -98,28 +128,31 @@ public final class RalseiaCrater {
         double nearest = Math.hypot(base.getX() + .5 - origin.x, base.getZ() + .5 - origin.z);
         List<Tile> tiles = new ArrayList<>();
         var rng = new Random(base.asLong() ^ now);
-        int extent = (int) Math.ceil(RADIUS);
+        int extent = (int) Math.ceil(profile.radius);
         for (int x = -extent; x <= extent; x++)
             for (int z = -extent; z <= extent; z++) {
                 BlockPos col = base.offset(x, 0, z);
                 double r = Math.hypot(col.getX() + .5 - origin.x, col.getZ() + .5 - origin.z);
-                if (r > RADIUS || !level.hasChunkAt(col)) continue;
+                if (r > profile.radius || !level.hasChunkAt(col)) continue;
+                if (centers != null && nearerOther(col, origin, centers, r)) continue;
                 for (int dy = 1; dy >= -2; dy--) {
                     BlockPos pos = col.offset(0, dy, 0);
                     BlockState state = level.getBlockState(pos);
                     if (state.isAir() || state.canBeReplaced()) continue;
                     if (state.hasBlockEntity() || !state.getFluidState().isEmpty() || state.getRenderShape() != RenderShape.MODEL || !state.isSolidRender(level, pos) || !state.isCollisionShapeFullBlock(level, pos) || !level.getBlockState(pos.above()).getCollisionShape(level, pos.above()).isEmpty())
                         break;
-                    tiles.add(makeTile(pos, state, origin, r, nearest, rng));
+                    tiles.add(makeTile(pos, state, origin, r, nearest, rng, profile));
                     break;
                 }
             }
-        var sound = level.random.nextBoolean()
-                ? ModSounds.KETEL_IMPACT1.get()
-                : ModSounds.KETEL_IMPACT2.get();
-        level.playLocalSound(origin.x, origin.y, origin.z, sound, SoundSource.HOSTILE, 1.0F, 1.0F, false);
+        if (profile == DEFAULT) {
+            var sound = level.random.nextBoolean()
+                    ? ModSounds.KETEL_IMPACT1.get()
+                    : ModSounds.KETEL_IMPACT2.get();
+            level.playLocalSound(origin.x, origin.y, origin.z, sound, SoundSource.HOSTILE, 1.0F, 1.0F, false);
+        }
         if (fields.size() >= 6) fields.removeFirst();
-        fields.addLast(new Field(now, origin, tiles));
+        fields.addLast(new Field(now, origin, tiles, owner));
     }
 
     @SubscribeEvent
@@ -189,6 +222,7 @@ public final class RalseiaCrater {
                     recess(mc, tile, eye, pose, light, -h, k);
                 } else if (h > .004) {
                     double x = p.getX() + .5 - eye.x, y = p.getY() + .5 - eye.y, z = p.getZ() + .5 - eye.z;
+                    if (h > 1.55) block(mc, pose, tile.state, light, x, y + h - 1.52, z, 0, 0, 0, .81F, 1F, .81F);
                     if (h > .55) block(mc, pose, tile.state, light, x, y + h - .55, z, 0, 0, 0, .83F, 1F, .83F);
                     block(mc, pose, tile.state, light, x, y + h, z, tile.pitch * k, tile.yaw * k, tile.roll * k, .998F, 1F, .998F);
                 }

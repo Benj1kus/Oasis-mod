@@ -40,7 +40,7 @@ final class EntropyCreatureOutlinePass {
         Matrix4f view = new Matrix4f(RenderSystem.getModelViewMatrix());
         Matrix4f proj = new Matrix4f(RenderSystem.getProjectionMatrix());
         Fire fire = new Fire(lean, stretch);
-        LateOutlineQueue.submit(() -> drawNow(head, texture, minX, minY, maxX, maxY,
+        LateOutlineQueue.submitLast(() -> drawNow(head, texture, minX, minY, maxX, maxY,
                 false, time, 1F, 0, view, proj, fire));
     }
 

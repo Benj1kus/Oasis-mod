@@ -16,17 +16,23 @@ import org.lwjgl.opengl.GL11;
 import java.util.ArrayList;
 import java.util.List;
 
-/** World-only outline jobs; GUI and first-person rendering still run immediately. */
 @Mod.EventBusSubscriber(modid = Oasiso.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class LateOutlineQueue {
     private static final List<Runnable> PASSES = new ArrayList<>();
+    private static final List<Runnable> LAST_PASSES = new ArrayList<>();
     private static ClientLevel frameWorld;
     private static boolean collecting;
 
-    private LateOutlineQueue() {}
+    private LateOutlineQueue() {
+    }
 
     public static boolean isCollecting() {
         return collecting && frameWorld != null && Minecraft.getInstance().level == frameWorld;
+    }
+
+    public static void submitLast(Runnable pass) {
+        if (isCollecting()) LAST_PASSES.add(pass);
+        else pass.run();
     }
 
     public static void submit(Runnable pass) {
@@ -37,7 +43,8 @@ public final class LateOutlineQueue {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void begin(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY) return;
-        PASSES.clear(); // Also discard jobs left over from an interrupted frame.
+        PASSES.clear();
+        LAST_PASSES.clear();
         frameWorld = Minecraft.getInstance().level;
         collecting = frameWorld != null;
     }
@@ -49,8 +56,8 @@ public final class LateOutlineQueue {
         Minecraft mc = Minecraft.getInstance();
         try {
             if (frameWorld == null || mc.level != frameWorld) return;
+            PASSES.addAll(LAST_PASSES);
             for (Runnable pass : PASSES) {
-                // Fabulous transparency has already been composited at this stage.
                 mc.getMainRenderTarget().bindWrite(true);
                 SavedState saved = new SavedState();
                 try {
@@ -63,6 +70,7 @@ public final class LateOutlineQueue {
             }
         } finally {
             PASSES.clear();
+            LAST_PASSES.clear();
             frameWorld = null;
         }
     }
@@ -71,12 +79,12 @@ public final class LateOutlineQueue {
     public static void unload(LevelEvent.Unload event) {
         if (event.getLevel() == frameWorld) {
             PASSES.clear();
+            LAST_PASSES.clear();
             frameWorld = null;
             collecting = false;
         }
     }
 
-    /** Restore RenderSystem's state through its API, so its GL cache stays in sync. */
     private static final class SavedState {
         final ShaderInstance shader = RenderSystem.getShader();
         final boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
@@ -91,12 +99,17 @@ public final class LateOutlineQueue {
         final float[] tint = RenderSystem.getShaderColor().clone();
         final int[] box = new int[4];
 
-        SavedState() { GL11.glGetIntegerv(GL11.GL_SCISSOR_BOX, box); }
+        SavedState() {
+            GL11.glGetIntegerv(GL11.GL_SCISSOR_BOX, box);
+        }
 
         void restore() {
-            if (depth) RenderSystem.enableDepthTest(); else RenderSystem.disableDepthTest();
-            if (blend) RenderSystem.enableBlend(); else RenderSystem.disableBlend();
-            if (cull) RenderSystem.enableCull(); else RenderSystem.disableCull();
+            if (depth) RenderSystem.enableDepthTest();
+            else RenderSystem.disableDepthTest();
+            if (blend) RenderSystem.enableBlend();
+            else RenderSystem.disableBlend();
+            if (cull) RenderSystem.enableCull();
+            else RenderSystem.disableCull();
             if (scissor) RenderSystem.enableScissor(box[0], box[1], box[2], box[3]);
             else RenderSystem.disableScissor();
             RenderSystem.depthMask(write);
