@@ -349,6 +349,11 @@ public class ClientModEvents {
         );
 
         event.registerEntityRenderer(
+                ModEntities.MARONETTE.get(),
+                MaronetteRenderer::new
+        );
+
+        event.registerEntityRenderer(
                 ModEntities.BETEL_PROJ.get(),
                 BetelProjRenderer::new
         );
